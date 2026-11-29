@@ -386,6 +386,184 @@ public class LrclibFuzzyMatchingTests
     }
 
     [Fact]
+    public async Task TitleContainingArtist_SearchesWithCleanedTitle()
+    {
+        const string title = "Bambara Nade - Bachi Susan & Shanika Madumali";
+        const string artist = "Bachi Susan & Shanika Madumali";
+        const int duration = 222;
+
+        var handler = new RecordingHttpMessageHandler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var query = request.RequestUri.Query;
+
+            return Task.FromResult(path switch
+            {
+                "/api/get" => new HttpResponseMessage(HttpStatusCode.NotFound),
+                "/api/v2/search" when query.Contains(
+                    "track_name=Bambara%20Nade",
+                    StringComparison.Ordinal) => JsonResponse($"[{CandidateJson(
+                        id: 120,
+                        title: "Bambara Nade",
+                        artist: "Keshan Perera/Bachi Susan/Shanika Madhumali",
+                        duration: duration,
+                        hasSyncedLyrics: true)}]"),
+                "/api/v2/search" => JsonResponse("[]"),
+                "/api/get/120" => JsonResponse(
+                    """{"plainLyrics":"bambara lyrics","syncedLyrics":"[00:01.00] bambara","instrumental":false}"""),
+                _ => new HttpResponseMessage(HttpStatusCode.InternalServerError)
+            });
+        });
+        var client = CreateClient(handler);
+
+        var lyrics = await client.GetLyricsAsync(
+            title,
+            artist,
+            null,
+            duration,
+            CancellationToken.None);
+
+        Assert.Equal("bambara lyrics", lyrics.PlainLyrics);
+        Assert.Equal("[00:01.00] bambara", lyrics.SyncedLyrics);
+        Assert.Contains(
+            handler.Requests,
+            request => request.RequestUri!.AbsolutePath == "/api/v2/search"
+                && request.RequestUri.Query.Contains(
+                    "track_name=Bambara%20Nade&",
+                    StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            handler.Requests,
+            request => request.RequestUri!.Query.Contains(
+                "track_name=Bambara%20Nade%20-%20",
+                StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task WeakFullArtistCandidate_DoesNotStopBroaderSearch()
+    {
+        const string title = "Bambara Nade - Bachi Susan & Shanika Madumali";
+        const string artist = "Bachi Susan & Shanika Madumali";
+        const int duration = 222;
+
+        var handler = new RecordingHttpMessageHandler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var query = request.RequestUri.Query;
+
+            return Task.FromResult(path switch
+            {
+                "/api/get" => new HttpResponseMessage(HttpStatusCode.NotFound),
+                // Full artist: the wrong cut, with plain lyrics but no duration.
+                "/api/v2/search" when query.Contains("%26", StringComparison.Ordinal) => JsonResponse(
+                    $"[{CandidateJson(
+                        id: 121,
+                        title: "Bambara Nade (Nihanda Gamane)",
+                        artist: "Bachi Susan, Shanika Madumali",
+                        duration: 0)}]"),
+                // Primary artist: the real song, synced and at the local duration.
+                "/api/v2/search" when query.Contains(
+                    "artist_name=Bachi%20Susan",
+                    StringComparison.Ordinal) => JsonResponse($"[{CandidateJson(
+                        id: 120,
+                        title: "Bambara Nade",
+                        artist: "Keshan Perera/Bachi Susan/Shanika Madhumali",
+                        duration: duration,
+                        hasSyncedLyrics: true)}]"),
+                "/api/v2/search" => JsonResponse("[]"),
+                "/api/get/120" => JsonResponse(
+                    """{"plainLyrics":"bambara lyrics","syncedLyrics":"[00:01.00] bambara","instrumental":false}"""),
+                "/api/get/121" => JsonResponse(
+                    """{"plainLyrics":"wrong cut lyrics","instrumental":false}"""),
+                _ => new HttpResponseMessage(HttpStatusCode.InternalServerError)
+            });
+        });
+        var client = CreateClient(handler);
+
+        var lyrics = await client.GetLyricsAsync(
+            title,
+            artist,
+            null,
+            duration,
+            CancellationToken.None);
+
+        Assert.Equal("[00:01.00] bambara", lyrics.SyncedLyrics);
+        Assert.Contains(
+            handler.Requests,
+            request => request.RequestUri!.AbsolutePath == "/api/get/120");
+        Assert.DoesNotContain(
+            handler.Requests,
+            request => request.RequestUri!.AbsolutePath == "/api/get/121");
+        Assert.Equal(
+            2,
+            handler.Requests.Count(request =>
+                request.RequestUri!.AbsolutePath == "/api/v2/search"));
+    }
+
+    [Fact]
+    public async Task PlainCandidateWithoutDuration_IsAcceptedWhenTitleMatches()
+    {
+        var handler = new RecordingHttpMessageHandler((request, _) =>
+            Task.FromResult(request.RequestUri!.AbsolutePath switch
+            {
+                "/api/get" => new HttpResponseMessage(HttpStatusCode.NotFound),
+                "/api/v2/search" => JsonResponse($"[{CandidateJson(
+                    130,
+                    "Viraga Ragaya",
+                    "Amal Perera",
+                    0,
+                    hasSyncedLyrics: false)}]"),
+                "/api/get/130" => JsonResponse(
+                    """{"plainLyrics":"plain fallback lyrics","instrumental":false}"""),
+                _ => new HttpResponseMessage(HttpStatusCode.InternalServerError)
+            }));
+        var client = CreateClient(handler);
+
+        var lyrics = await client.GetLyricsAsync(
+            "Viraga Ragaya",
+            "Amal Perera",
+            null,
+            265,
+            CancellationToken.None);
+
+        Assert.Equal("plain fallback lyrics", lyrics.PlainLyrics);
+        Assert.Contains(
+            handler.Requests,
+            request => request.RequestUri!.AbsolutePath == "/api/get/130");
+    }
+
+    [Fact]
+    public async Task PlainCandidateWithoutDuration_WrongTitleIsRejected()
+    {
+        var handler = new RecordingHttpMessageHandler((request, _) =>
+            Task.FromResult(request.RequestUri!.AbsolutePath switch
+            {
+                "/api/get" => new HttpResponseMessage(HttpStatusCode.NotFound),
+                "/api/v2/search" => JsonResponse($"[{CandidateJson(
+                    131,
+                    "Completely Different Song",
+                    "Amal Perera",
+                    0,
+                    hasSyncedLyrics: false)}]"),
+                _ => new HttpResponseMessage(HttpStatusCode.InternalServerError)
+            }));
+        var client = CreateClient(handler);
+
+        var lyrics = await client.GetLyricsAsync(
+            "Viraga Ragaya",
+            "Amal Perera",
+            null,
+            265,
+            CancellationToken.None);
+
+        Assert.False(lyrics.HasLyrics);
+        Assert.DoesNotContain(
+            handler.Requests,
+            request => request.RequestUri!.AbsolutePath.StartsWith(
+                "/api/get/",
+                StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task MissingArtist_UsesTitleOnlySearch()
     {
         var handler = new RecordingHttpMessageHandler((request, _) =>

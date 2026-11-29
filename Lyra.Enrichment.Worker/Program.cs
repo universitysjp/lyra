@@ -8,6 +8,7 @@ using Lyra.AI.Identity;
 using Lyra.Enrichment.Worker.Services.Caching;
 using Lyra.Enrichment.Worker.Services.Enrichment;
 using Lyra.Enrichment.Worker.Services.Lyrics;
+using Lyra.Enrichment.Worker.Services.Metadata;
 using MassTransit;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
@@ -37,6 +38,8 @@ builder.Services.Configure<InternalServicesOptions>(
     builder.Configuration.GetSection(InternalServicesOptions.SectionName));
 builder.Services.Configure<LrclibOptions>(
     builder.Configuration.GetSection(LrclibOptions.SectionName));
+builder.Services.Configure<YouTubeMusicOptions>(
+    builder.Configuration.GetSection(YouTubeMusicOptions.SectionName));
 builder.Services.Configure<EnrichmentOptions>(
     builder.Configuration.GetSection(EnrichmentOptions.SectionName));
 builder.Services.Configure<AiProviderOptions>(
@@ -57,6 +60,9 @@ var internalServices = builder.Configuration
 var lrclibOptions = builder.Configuration
     .GetSection(LrclibOptions.SectionName)
     .Get<LrclibOptions>() ?? new LrclibOptions();
+var youtubeMusicOptions = builder.Configuration
+    .GetSection(YouTubeMusicOptions.SectionName)
+    .Get<YouTubeMusicOptions>() ?? new YouTubeMusicOptions();
 var enrichmentOptions = builder.Configuration
     .GetSection(EnrichmentOptions.SectionName)
     .Get<EnrichmentOptions>() ?? new EnrichmentOptions();
@@ -117,11 +123,34 @@ if (lrclibOptions.RequestTimeoutSeconds <= 0
     || lrclibOptions.MaxCandidateDetailFetches <= 0
     || lrclibOptions.FuzzyMatchThreshold is <= 0 or > 100
     || lrclibOptions.DurationToleranceSeconds <= 0
+    || lrclibOptions.PlainFallbackTitleThreshold is <= 0 or > 1
     || lrclibOptions.SuccessCacheMinutes < 0
     || lrclibOptions.NotFoundCacheMinutes < 0
     || string.IsNullOrWhiteSpace(lrclibOptions.UserAgent))
 {
     throw new InvalidOperationException("LRCLIB options are invalid.");
+}
+
+if (youtubeMusicOptions.Enabled)
+{
+    if (!Uri.TryCreate(youtubeMusicOptions.BaseUrl, UriKind.Absolute, out var youtubeMusicUri)
+        || youtubeMusicUri.Scheme != Uri.UriSchemeHttps)
+    {
+        throw new InvalidOperationException("YouTubeMusic:BaseUrl must be an absolute HTTPS URL.");
+    }
+
+    if (string.IsNullOrWhiteSpace(youtubeMusicOptions.ApiKey)
+        || string.IsNullOrWhiteSpace(youtubeMusicOptions.UserAgent)
+        || youtubeMusicOptions.RequestTimeoutSeconds <= 0
+        || youtubeMusicOptions.MaxCandidates <= 0
+        || youtubeMusicOptions.TitleSimilarityThreshold is <= 0 or > 1
+        || youtubeMusicOptions.ArtistSimilarityThreshold is < 0 or > 1
+        || youtubeMusicOptions.DurationToleranceSeconds < 0
+        || youtubeMusicOptions.SuccessCacheMinutes < 0
+        || youtubeMusicOptions.NegativeCacheMinutes < 0)
+    {
+        throw new InvalidOperationException("YouTube Music resolver options are invalid.");
+    }
 }
 
 if (identityOptions.RequestTimeoutSeconds <= 0)
@@ -196,6 +225,18 @@ builder.Services.AddHttpClient<ILyricsClient, LrclibLyricsClient>((serviceProvid
     httpClient.Timeout = TimeSpan.FromSeconds(options.RequestTimeoutSeconds);
     httpClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", options.UserAgent);
 });
+builder.Services.AddHttpClient<ITrackMetadataResolver, YouTubeMusicMetadataResolver>(
+    (serviceProvider, httpClient) =>
+    {
+        var options = serviceProvider.GetRequiredService<IOptions<YouTubeMusicOptions>>().Value;
+        httpClient.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+        httpClient.Timeout = TimeSpan.FromSeconds(options.RequestTimeoutSeconds);
+        httpClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", options.UserAgent);
+        httpClient.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "*/*");
+        httpClient.DefaultRequestHeaders.TryAddWithoutValidation(
+            "Origin",
+            options.BaseUrl.TrimEnd('/'));
+    });
 
 // 6. Provider-neutral AI clients (created per user request)
 builder.Services.AddLyraAiProviders();

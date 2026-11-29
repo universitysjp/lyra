@@ -34,7 +34,8 @@ Lyra is a backend microservices platform for an AI-powered local music mobile ap
    - Database: `catalog_db` (PostgreSQL).
 5. **`Lyra.Enrichment.Worker`** (Background Worker Service):
    - Stateless MassTransit consumer listening to `SongImportedEvent` (configured with low concurrency `PrefetchCount = 3` and exponential retry to respect external API rate limits).
-   - Step 1: Query `https://lrclib.net/api/get` for plain and synced lyrics; on 404, use `/api/v2/search` with 0–100 scoring (title 55%, duration 30%, artist 15%), a hard `FuzzyMatchThreshold`, and detail fetches for the best eligible candidates. Normalize filename noise for the query only.
+   - Step 1: Query `https://lrclib.net/api/get` for plain and synced lyrics; on 404, use `/api/v2/search` with 0–100 scoring (title 55%, duration 30%, artist 15%), a hard `FuzzyMatchThreshold`, and detail fetches for the best eligible candidates. Normalize filename noise for the query only; plain records with no duration are accepted on an exact title match.
+   - Step 1b: If LRCLIB has no lyrics, optionally resolve canonical metadata through YouTube Music's `songs` search, validate it against the local title/artist/duration, and retry LRCLIB with each validated candidate. YouTube Music is never used for lyrics (ADR-0005), and resolver failures are ignored.
    - Step 2: Publish `SongLyricsFetchedEvent` immediately when lyrics are found, before resolving the user's AI connection, so AI failures cannot lose them; include the selected LRCLIB record's canonical metadata.
    - Step 3: Use `Microsoft.Extensions.AI` with Structured Outputs (JSON schema) to extract `PrimaryMood`, `Themes` (list), and `EnergyLevel` (1–10).
    - Step 4: Publish `SongEnrichedEvent` containing both lyric forms, resolved metadata, extracted tags, and a combined semantic summary string.

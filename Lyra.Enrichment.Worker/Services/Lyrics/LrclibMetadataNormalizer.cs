@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 internal static partial class LrclibMetadataNormalizer
 {
     [GeneratedRegex(
-        @"[\(\[\{][^\)\]\}]*(?:mp3\.pm|mp3|official|lyrics?|audio|video|hd|hq|4k|8d|remaster(?:ed)?|explicit|clean)[^\)\]\}]*[\)\]\}]",
+        @"[\(\[\{][^\)\]\}]*(?:mp3\.pm|mp3|official|lyrics?|audio|video|hd|hq|4k|8d|remaster(?:ed)?|explicit|clean|feat|ft|cover)[^\)\]\}]*[\)\]\}]",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     private static partial Regex NoiseBracketRegex();
 
@@ -33,6 +33,78 @@ internal static partial class LrclibMetadataNormalizer
     public static string NormalizeTitle(string title) => NormalizeDisplayValue(title);
 
     public static string NormalizeArtist(string artist) => NormalizeDisplayValue(artist);
+
+    private static readonly string[] TitleArtistSeparators = [" - ", " – ", " — ", " | "];
+
+    /// <summary>
+    /// Title usable for a search query when local tags put the artist inside the title, as
+    /// "Song - Artist", "Artist - Song" or "Song | Artist". Only a side that actually matches
+    /// the credited artist is removed, so genuinely dashed titles survive.
+    /// </summary>
+    public static string DeriveSearchTitle(string title, string artist)
+    {
+        var normalizedTitle = NormalizeTitle(title);
+        var normalizedArtist = NormalizeArtist(artist);
+
+        if (string.IsNullOrWhiteSpace(normalizedTitle) || string.IsNullOrWhiteSpace(normalizedArtist))
+        {
+            return normalizedTitle;
+        }
+
+        foreach (var separator in TitleArtistSeparators)
+        {
+            var index = normalizedTitle.IndexOf(separator, StringComparison.Ordinal);
+            if (index <= 0)
+            {
+                continue;
+            }
+
+            var prefix = normalizedTitle[..index].Trim();
+            var suffix = normalizedTitle[(index + separator.Length)..].Trim();
+
+            if (prefix.Length == 0 || suffix.Length == 0)
+            {
+                continue;
+            }
+
+            // "Song - Artist" is the common filename-derived shape.
+            if (LooksLikeArtist(suffix, normalizedArtist))
+            {
+                return prefix;
+            }
+
+            // "Artist - Song" is the other common tag shape.
+            if (LooksLikeArtist(prefix, normalizedArtist))
+            {
+                return suffix;
+            }
+        }
+
+        return normalizedTitle;
+    }
+
+    private static bool LooksLikeArtist(string candidate, string artist)
+    {
+        var candidateKey = ComparisonKey(candidate);
+        var artistKey = ComparisonKey(artist);
+
+        if (candidateKey.Length == 0 || artistKey.Length == 0)
+        {
+            return false;
+        }
+
+        if (string.Equals(candidateKey, artistKey, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var candidateTokens = candidateKey.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var artistTokens = artistKey.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var common = candidateTokens.Intersect(artistTokens, StringComparer.Ordinal).Count();
+        var shorter = Math.Min(candidateTokens.Length, artistTokens.Length);
+
+        return common >= 2 && (double)common / shorter >= 0.75;
+    }
 
     /// <summary>
     /// Album value usable in an exact LRCLIB query. Generic placeholders are omitted

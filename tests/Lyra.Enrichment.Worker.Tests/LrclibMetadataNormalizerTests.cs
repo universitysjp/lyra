@@ -11,6 +11,8 @@ public class LrclibMetadataNormalizerTests
     [InlineData("Song Title.FLAC", "Song Title")]
     [InlineData("Song Title [Official Video]", "Song Title")]
     [InlineData("Song Title - Official Audio", "Song Title")]
+    [InlineData("Song Title (Cover)", "Song Title")]
+    [InlineData("Baby (feat. Ludacris)", "Baby")]
     [InlineData("  Repeated   spaces  ", "Repeated spaces")]
     [InlineData("Track (Remastered)", "Track")]
     public void NormalizeTitle_RemovesFileArtifactsAndNoise(
@@ -37,5 +39,30 @@ public class LrclibMetadataNormalizerTests
         Assert.Equal(
             "Bathiya & Santhush",
             LrclibMetadataNormalizer.NormalizeArtist(" Bathiya & Santhush "));
+    }
+
+    [Theory]
+    [InlineData(
+        "Bambara Nade - Bachi Susan & Shanika Madumali",
+        "Bachi Susan & Shanika Madumali",
+        "Bambara Nade")]
+    [InlineData(
+        "Bambara Nade - Bachi Susan & Shanika Madhumali",
+        "Bachi Susan & Shanika Madumali",
+        "Bambara Nade")]
+    [InlineData("Bachi Susan - Bambara Nade", "Bachi Susan", "Bambara Nade")]
+    [InlineData("Bambara Nade | Bachi Susan", "Bachi Susan", "Bambara Nade")]
+    [InlineData(
+        "Jeewithe Mage Oya Kiyala (Cover) - Dilhara Nandasiri x Tharu Madhushani",
+        "Dilhara Nandasiri x Tharu Madhushani",
+        "Jeewithe Mage Oya Kiyala")]
+    [InlineData("As Long as You Love Me", "Backstreet Boys", "As Long as You Love Me")]
+    [InlineData("Song - Live", "Somebody Else", "Song - Live")]
+    public void DeriveSearchTitle_RemovesOnlyMatchingArtistAffixes(
+        string title,
+        string artist,
+        string expected)
+    {
+        Assert.Equal(expected, LrclibMetadataNormalizer.DeriveSearchTitle(title, artist));
     }
 }

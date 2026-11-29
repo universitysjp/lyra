@@ -7,6 +7,7 @@ using Lyra.Contracts.Music;
 using Lyra.Enrichment.Worker.Models;
 using Lyra.Enrichment.Worker.Services.Enrichment;
 using Lyra.Enrichment.Worker.Services.Lyrics;
+using Lyra.Enrichment.Worker.Services.Metadata;
 using Lyra.Enrichment.Worker.Tests.TestDoubles;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
@@ -279,12 +280,184 @@ public class TrackEnrichmentServiceTests
         Assert.Empty(publisher.Published);
     }
 
+    [Fact]
+    public async Task EnrichAsync_LocalLyricsMissRetriesWithResolvedMetadata()
+    {
+        var store = new FakeEnrichmentResultStore();
+        var metadata = new ResolvedTrackMetadata(
+            "Resolved Title",
+            "Resolved Artist",
+            "Resolved Album",
+            214,
+            Instrumental: false);
+        var calls = new List<(string Title, string Artist, int Duration)>();
+        var lyricsClient = new FakeLyricsClient((title, artist, _, duration, _) =>
+        {
+            calls.Add((title, artist, duration));
+            return Task.FromResult(
+                title == "Resolved Title"
+                    ? new LyricsResult("resolved lyrics", "resolved synced", metadata)
+                    : LyricsResult.Empty);
+        });
+        var resolver = new FakeTrackMetadataResolver((_, _, _, _, _) =>
+            Task.FromResult<IReadOnlyList<ResolvedTrackQuery>>(
+            [
+                new(
+                    "Resolved Title",
+                    "Resolved Artist",
+                    "Resolved Album",
+                    214,
+                    0.95)
+            ]));
+        var service = CreateService(
+            store,
+            lyricsClient: lyricsClient,
+            metadataResolver: resolver);
+
+        var result = await service.EnrichAsync(Import(), "session-1", CancellationToken.None);
+
+        Assert.Equal("resolved lyrics", result.Lyrics);
+        Assert.Equal("resolved synced", result.SyncedLyrics);
+        Assert.Equal(metadata, result.ResolvedMetadata);
+        Assert.Equal(2, lyricsClient.Calls);
+        Assert.Equal(1, resolver.Calls);
+        Assert.Equal("Song Title", resolver.LastTitle);
+        Assert.Equal(2, calls.Count);
+        Assert.Equal("Resolved Title", calls[1].Title);
+        Assert.Equal(214, calls[1].Duration);
+    }
+
+    [Fact]
+    public async Task EnrichAsync_LocalLyricsHitDoesNotCallResolver()
+    {
+        var store = new FakeEnrichmentResultStore();
+        var resolver = new FakeTrackMetadataResolver((_, _, _, _, _) =>
+            throw new InvalidOperationException("resolver must not be called"));
+        var service = CreateService(store, metadataResolver: resolver);
+
+        var result = await service.EnrichAsync(Import(), "session-1", CancellationToken.None);
+
+        Assert.Equal("lyrics", result.Lyrics);
+        Assert.Equal(0, resolver.Calls);
+    }
+
+    [Fact]
+    public async Task EnrichAsync_ResolverMissKeepsEmptyLyrics()
+    {
+        var store = new FakeEnrichmentResultStore();
+        var lyricsClient = new FakeLyricsClient((_, _, _, _, _) =>
+            Task.FromResult(LyricsResult.Empty));
+        var resolver = new FakeTrackMetadataResolver((_, _, _, _, _) =>
+            Task.FromResult<IReadOnlyList<ResolvedTrackQuery>>([]));
+        var service = CreateService(
+            store,
+            lyricsClient: lyricsClient,
+            metadataResolver: resolver);
+
+        var result = await service.EnrichAsync(Import(), "session-1", CancellationToken.None);
+
+        Assert.Null(result.Lyrics);
+        Assert.Equal(1, lyricsClient.Calls);
+        Assert.Equal(1, resolver.Calls);
+    }
+
+    [Fact]
+    public async Task EnrichAsync_CachedRecheckUsesResolvedMetadata()
+    {
+        var store = new FakeEnrichmentResultStore
+        {
+            CachedResult = Cached(null, "calm", ["ambient"], 2)
+        };
+        var callCount = 0;
+        var lyricsClient = new FakeLyricsClient((title, _, _, _, _) =>
+        {
+            callCount++;
+            return Task.FromResult(
+                title == "Resolved Title"
+                    ? new LyricsResult("late resolved lyrics", null)
+                    : LyricsResult.Empty);
+        });
+        var resolver = new FakeTrackMetadataResolver((_, _, _, _, _) =>
+            Task.FromResult<IReadOnlyList<ResolvedTrackQuery>>(
+            [
+                new(
+                    "Resolved Title",
+                    "Resolved Artist",
+                    null,
+                    180,
+                    0.95)
+            ]));
+        var service = CreateService(
+            store,
+            lyricsClient: lyricsClient,
+            metadataResolver: resolver);
+
+        var result = await service.EnrichAsync(Import(), "session-1", CancellationToken.None);
+
+        Assert.Equal("late resolved lyrics", result.Lyrics);
+        Assert.Equal(2, callCount);
+        Assert.Equal(1, resolver.Calls);
+        Assert.Equal(1, store.SetCalls);
+    }
+
+    [Fact]
+    public async Task EnrichAsync_SecondResolvedCandidateIsTriedWhenFirstMisses()
+    {
+        var store = new FakeEnrichmentResultStore();
+        var calls = 0;
+        var lyricsClient = new FakeLyricsClient((title, _, _, _, _) =>
+        {
+            calls++;
+            return Task.FromResult(
+                title == "Second Title"
+                    ? new LyricsResult("second lyrics", null)
+                    : LyricsResult.Empty);
+        });
+        var resolver = new FakeTrackMetadataResolver((_, _, _, _, _) =>
+            Task.FromResult<IReadOnlyList<ResolvedTrackQuery>>(
+            [
+                new("First Title", "Artist", null, 180, 0.95),
+                new("Second Title", "Artist", null, 180, 0.90)
+            ]));
+        var service = CreateService(
+            store,
+            lyricsClient: lyricsClient,
+            metadataResolver: resolver);
+
+        var result = await service.EnrichAsync(Import(), "session-1", CancellationToken.None);
+
+        Assert.Equal("second lyrics", result.Lyrics);
+        Assert.Equal(3, calls);
+    }
+
+    [Fact]
+    public async Task EnrichAsync_ResolverFailureDoesNotFailEnrichment()
+    {
+        var store = new FakeEnrichmentResultStore();
+        var lyricsClient = new FakeLyricsClient((_, _, _, _, _) =>
+            Task.FromResult(LyricsResult.Empty));
+        var resolver = new FakeTrackMetadataResolver((_, _, _, _, _) =>
+            throw new HttpRequestException("YouTube Music is unavailable"));
+        var service = CreateService(
+            store,
+            lyricsClient: lyricsClient,
+            metadataResolver: resolver);
+
+        var result = await service.EnrichAsync(Import(), "session-1", CancellationToken.None);
+
+        Assert.Null(result.Lyrics);
+        Assert.Equal(1, lyricsClient.Calls);
+        Assert.Equal(1, resolver.Calls);
+        Assert.Equal(1, store.SetCalls);
+    }
+
     private static TrackEnrichmentService CreateService(
         FakeEnrichmentResultStore store,
         FakeUserAiConnectionClient? connectionClient = null,
         FakeLyricsClient? lyricsClient = null,
         FakeTrackAnalysisService? analysisService = null,
-        FakeLyricsFetchedPublisher? publisher = null) =>
+        FakeLyricsFetchedPublisher? publisher = null,
+        FakeTrackMetadataResolver? metadataResolver = null) =>
         new(
             store,
             connectionClient ?? new FakeUserAiConnectionClient((_, _) =>
@@ -294,7 +467,8 @@ public class TrackEnrichmentServiceTests
             analysisService ?? new FakeTrackAnalysisService((_, _, _, _) =>
                 Task.FromResult(new TrackAnalysis("calm", ["ambient"], 2))),
             timeProvider: new FakeTimeProvider(Now),
-            lyricsPublisher: publisher);
+            lyricsPublisher: publisher,
+            metadataResolver: metadataResolver);
 
     private static AiConnectionSecret Connection() =>
         new(AiProvider.OpenAI, "gpt-test", "sk-test", null);
