@@ -564,6 +564,55 @@ public class LrclibFuzzyMatchingTests
     }
 
     [Fact]
+    public async Task NoisyVideoTitle_FallsBackToCleanedTitle()
+    {
+        const string title =
+            "Ran Kurahan Mala (රන් කුරහන් මල) - Bathiya & Santhush - Official Music Video | Sinhala Song";
+        const string artist = "M Entertainments";
+        const int duration = 267;
+
+        var handler = new RecordingHttpMessageHandler((request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var query = request.RequestUri.Query;
+
+            return Task.FromResult(path switch
+            {
+                "/api/get" => new HttpResponseMessage(HttpStatusCode.NotFound),
+                "/api/v2/search" when query.Contains(
+                    "track_name=Ran%20Kurahan%20Mala",
+                    StringComparison.Ordinal) => JsonResponse($"[{CandidateJson(
+                        id: 5494215,
+                        title: "Ran Kurahan Mala",
+                        artist: "Bathiya & Santhush",
+                        duration: duration,
+                        hasSyncedLyrics: true)}]"),
+                "/api/v2/search" => JsonResponse("[]"),
+                "/api/get/5494215" => JsonResponse(
+                    """{"plainLyrics":"ran kurahan lyrics","syncedLyrics":"[00:01.00] ran kurahan","instrumental":false}"""),
+                _ => new HttpResponseMessage(HttpStatusCode.InternalServerError)
+            });
+        });
+        var client = CreateClient(handler);
+
+        var lyrics = await client.GetLyricsAsync(
+            title,
+            artist,
+            null,
+            duration,
+            CancellationToken.None);
+
+        Assert.Equal("ran kurahan lyrics", lyrics.PlainLyrics);
+        Assert.Equal("[00:01.00] ran kurahan", lyrics.SyncedLyrics);
+        Assert.Contains(
+            handler.Requests,
+            request => request.RequestUri!.AbsolutePath == "/api/v2/search"
+                && request.RequestUri.Query.Contains(
+                    "track_name=Ran%20Kurahan%20Mala",
+                    StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task MissingArtist_UsesTitleOnlySearch()
     {
         var handler = new RecordingHttpMessageHandler((request, _) =>

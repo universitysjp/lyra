@@ -27,6 +27,11 @@ internal static partial class LrclibMetadataNormalizer
     [GeneratedRegex(@"[\._]{2,}", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     private static partial Regex RepeatedDotsRegex();
 
+    [GeneratedRegex(
+        @"[\(\[\{][^\)\]\}]*[\)\]\}]",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant)]
+    private static partial Regex AnyBracketRegex();
+
     [GeneratedRegex(@"[^\p{L}\p{Nd}]+", RegexOptions.Compiled | RegexOptions.CultureInvariant)]
     private static partial Regex NonAlphanumericRegex();
 
@@ -105,6 +110,44 @@ internal static partial class LrclibMetadataNormalizer
 
         return common >= 2 && (double)common / shorter >= 0.75;
     }
+
+    public static IReadOnlyList<string> SearchTitleVariants(string title, string artist)
+    {
+        var derived = DeriveSearchTitle(title, artist);
+        var candidates = new List<string>();
+        AddVariant(candidates, derived);
+        AddVariant(candidates, FirstSegment(derived));
+        AddVariant(candidates, StripBrackets(derived));
+        AddVariant(candidates, FirstSegment(StripBrackets(derived)));
+        return candidates;
+    }
+
+    private static void AddVariant(List<string> variants, string value)
+    {
+        var normalized = WhitespaceRegex().Replace(value, " ").Trim(' ', '-', '|', ':');
+        if (normalized.Length > 0
+            && !variants.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+        {
+            variants.Add(normalized);
+        }
+    }
+
+    private static string FirstSegment(string value)
+    {
+        foreach (var separator in TitleArtistSeparators)
+        {
+            var index = value.IndexOf(separator, StringComparison.Ordinal);
+            if (index > 0)
+            {
+                return value[..index].Trim();
+            }
+        }
+
+        return value;
+    }
+
+    private static string StripBrackets(string value) =>
+        WhitespaceRegex().Replace(AnyBracketRegex().Replace(value, " "), " ").Trim();
 
     /// <summary>
     /// Album value usable in an exact LRCLIB query. Generic placeholders are omitted

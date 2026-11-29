@@ -66,6 +66,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `2026-11-24` — Stopped tracking vendored agent-skill packs and IDE state: `skills/` (3835 files, ~31 MB of vendored .NET agent skills) and `.idea/` are no longer in the index and are gitignored, so they stay local. Why: they made clones, code search, and review noisy. Docs: `AGENTS.md`, `.gitignore`, `CHANGELOG.md`. Confirmed: owner.
 - `Lyra.Catalog.Api` library responses expose `isEnriched`, `hasLyrics`, and `hasSyncedLyrics` from the shared track row; enrichment and lyric updates are visible to every user who owns the track.
 
+### Fixed
+
+- `2026-11-29` — LRCLIB now finds records for noisy video-style titles. `LrclibMetadataNormalizer.SearchTitleVariants` adds the first segment before a separator and versions with bracketed asides removed, and `LrclibLyricsClient` searches every variant while scoring against the best one. The title-only search is no longer dropped when the primary artist is empty. Fixes e.g. `Ran Kurahan Mala (රන් කුරහන් මල) - Bathiya & Santhush - Official Music Video | Sinhala Song` with artist `M Entertainments`, which has LRCLIB records 5494215/35342236 but previously searched no usable title. Docs: `docs/ARCHITECTURE.md`, `CHANGELOG.md`. Confirmed: owner.
+
 ### Planned
 
 - `Lyra.PlaylistRag.Api`: lazy Catalog gRPC backfill for libraries imported before PlaylistRag existed.

@@ -34,6 +34,16 @@ public class LrclibMetadataNormalizerTests
     }
 
     [Fact]
+    public void SearchTitleVariants_StripsVideoTitleNoise()
+    {
+        var variants = LrclibMetadataNormalizer.SearchTitleVariants(
+            "Ran Kurahan Mala (රන් කුරහන් මල) - Bathiya & Santhush - Official Music Video | Sinhala Song",
+            "M Entertainments");
+
+        Assert.Contains("Ran Kurahan Mala", variants, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void NormalizeArtist_DoesNotDestroyMeaningfulArtistText()
     {
         Assert.Equal(

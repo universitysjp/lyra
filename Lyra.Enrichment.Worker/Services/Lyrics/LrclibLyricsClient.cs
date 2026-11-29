@@ -34,15 +34,16 @@ public sealed class LrclibLyricsClient(
             throw new InvalidOperationException("The LRCLIB HTTP base address is not configured.");
         }
 
-        var searchTitle = LrclibMetadataNormalizer.DeriveSearchTitle(title, artist);
+        var searchTitles = LrclibMetadataNormalizer.SearchTitleVariants(title, artist);
         var normalizedArtist = LrclibMetadataNormalizer.NormalizeArtist(artist);
         var normalizedAlbum = LrclibMetadataNormalizer.NormalizeAlbumQuery(album);
 
-        if (string.IsNullOrWhiteSpace(searchTitle))
+        if (searchTitles.Count == 0)
         {
             throw new ArgumentException("A track title is required for LRCLIB.");
         }
 
+        var searchTitle = searchTitles[0];
         var cacheKey = BuildCacheKey(
             searchTitle,
             normalizedArtist,
@@ -61,7 +62,7 @@ public sealed class LrclibLyricsClient(
         try
         {
             var result = await LookupAsync(
-                searchTitle,
+                searchTitles,
                 normalizedArtist,
                 normalizedAlbum,
                 durationSeconds,
@@ -85,12 +86,13 @@ public sealed class LrclibLyricsClient(
     }
 
     private async Task<LyricsResult> LookupAsync(
-        string title,
+        IReadOnlyList<string> titles,
         string artist,
         string? album,
         int durationSeconds,
         CancellationToken ct)
     {
+        var title = titles[0];
         LrclibLyricsResponse? exact = null;
 
         if (!string.IsNullOrWhiteSpace(artist))
@@ -135,7 +137,7 @@ public sealed class LrclibLyricsClient(
                 artist);
         }
 
-        var candidates = await SearchAsync(title, artist, durationSeconds, ct);
+        var candidates = await SearchAsync(titles, artist, durationSeconds, ct);
         if (candidates.Count == 0)
         {
             logger?.LogInformation(
@@ -147,7 +149,7 @@ public sealed class LrclibLyricsClient(
 
         var evaluated = candidates
             .Where(candidate => candidate.Id > 0 && !candidate.Instrumental)
-            .Select(candidate => ScoreCandidate(candidate, title, artist, durationSeconds))
+            .Select(candidate => ScoreCandidate(candidate, titles, artist, durationSeconds))
             .ToList();
 
         logger?.LogInformation(
@@ -284,29 +286,50 @@ public sealed class LrclibLyricsClient(
     }
 
     private async Task<IReadOnlyList<LrclibSearchCandidate>> SearchAsync(
-        string title,
+        IReadOnlyList<string> titles,
         string artist,
         int durationSeconds,
         CancellationToken ct)
     {
-        var attempts = new List<(string? Artist, string Strategy)>
+        var primaryArtist = PrimaryArtist(artist);
+        var attempts = new List<(string Title, string? Artist, string Strategy)>();
+        var seenAttempts = new HashSet<(string Title, string? Artist)>();
+
+        void AddAttempt(string title, string? attemptArtist, string strategy)
         {
-            (string.IsNullOrWhiteSpace(artist) ? null : artist, "full artist"),
-            (PrimaryArtist(artist), "primary artist"),
-            (null, "title only")
-        };
+            if (string.IsNullOrWhiteSpace(title)
+                || !seenAttempts.Add((title, attemptArtist)))
+            {
+                return;
+            }
+
+            attempts.Add((title, attemptArtist, strategy));
+        }
+
+        for (var index = 0; index < titles.Count; index++)
+        {
+            var title = titles[index];
+            if (index == 0)
+            {
+                if (!string.IsNullOrWhiteSpace(artist))
+                {
+                    AddAttempt(title, artist, "full artist");
+                }
+
+                AddAttempt(title, primaryArtist, "primary artist");
+                AddAttempt(title, null, "title only");
+            }
+            else
+            {
+                AddAttempt(title, null, "cleaned title");
+            }
+        }
 
         var collected = new List<LrclibSearchCandidate>();
         var seen = new HashSet<long>();
-        var seenArtists = new HashSet<string?>();
 
-        foreach (var (attemptArtist, strategy) in attempts)
+        foreach (var (title, attemptArtist, strategy) in attempts)
         {
-            if (!seenArtists.Add(attemptArtist))
-            {
-                continue;
-            }
-
             var batch = await SearchOnceAsync(title, attemptArtist, ct);
             var added = 0;
 
@@ -327,7 +350,7 @@ public sealed class LrclibLyricsClient(
                 added);
 
             if (batch.Any(candidate =>
-                IsAcceptableCandidate(candidate, title, artist, durationSeconds)))
+                IsAcceptableCandidate(candidate, titles, artist, durationSeconds)))
             {
                 break;
             }
@@ -343,7 +366,7 @@ public sealed class LrclibLyricsClient(
     /// </summary>
     private bool IsAcceptableCandidate(
         LrclibSearchCandidate candidate,
-        string title,
+        IReadOnlyList<string> titles,
         string artist,
         int durationSeconds)
     {
@@ -352,7 +375,7 @@ public sealed class LrclibLyricsClient(
             return false;
         }
 
-        return ScoreCandidate(candidate, title, artist, durationSeconds).TotalScore
+        return ScoreCandidate(candidate, titles, artist, durationSeconds).TotalScore
             >= _options.FuzzyMatchThreshold;
     }
 
@@ -540,14 +563,15 @@ public sealed class LrclibLyricsClient(
 
     private ScoredCandidate ScoreCandidate(
         LrclibSearchCandidate candidate,
-        string targetTitle,
+        IReadOnlyList<string> targetTitles,
         string targetArtist,
         int targetDurationSeconds)
     {
-        var titleScore = Math.Clamp(
-            TrackTextSimilarity.TitleSimilarity(targetTitle, candidate.TrackName) * 100,
-            0,
-            100);
+        var titleScore = targetTitles
+            .Select(title => TrackTextSimilarity.TitleSimilarity(title, candidate.TrackName))
+            .DefaultIfEmpty(0)
+            .Max();
+        titleScore = Math.Clamp(titleScore * 100, 0, 100);
         var durationScore = Math.Clamp(
             TrackTextSimilarity.DurationSimilarity(
                 targetDurationSeconds,
