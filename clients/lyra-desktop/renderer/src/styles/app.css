@@ -2292,3 +2292,56 @@ h4 {
   gap: 4px;
   white-space: nowrap;
 }
+
+.import-main {
+  min-width: 0;
+}
+
+.youtube-import-table {
+  table-layout: fixed;
+}
+
+.youtube-import-table th:first-child,
+.youtube-import-table td:first-child {
+  width: 34px;
+}
+
+.youtube-import-table th:last-child,
+.youtube-import-table td:last-child {
+  width: 86px;
+}
+
+.youtube-import-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.youtube-loading,
+.youtube-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-soft);
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.spinner {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: lyra-spin 700ms linear infinite;
+}
+
+@keyframes lyra-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

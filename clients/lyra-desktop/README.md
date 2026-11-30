@@ -56,16 +56,19 @@ exactly as they do in the web client.
 
 The Import tab has two modes: **Local files** and **YouTube Music**. In YouTube mode:
 
-- search YouTube Music in the Electron main process,
+- search as you type, with explicit loading and error states,
+- switch between songs and playlists,
+- mark results and import one, several, or a whole playlist,
 - play a result on this device (`yt-dlp`, with the YouTube embed fallback),
-- import a result into Lyra by sending its metadata and YTM lyrics to the normal catalog batch endpoint.
+- import metadata and YTM lyrics through the normal catalog batch endpoint.
 
 The catalog marks YTM tracks with `localTrackId = youtube:<videoId>` and the event carries
 `source=youtube-music`, `externalId`, and optional plain/synced lyrics. The enrichment worker uses
 the supplied lyrics instead of LRCLIB and runs the same AI/embedding pipeline as local imports.
 Library and RAG playback detect the `youtube:` prefix and stream the track on the device.
 
-The backend never streams YouTube audio. Set `LYRA_YTDLP_PATH` if the binary is not on `PATH`.
+The backend never streams YouTube audio. `youtube-dl-exec` supplies the `yt-dlp` binary; set
+`LYRA_YTDLP_PATH` to override it.
 
 ## Licensing
 

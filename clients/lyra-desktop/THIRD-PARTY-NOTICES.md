@@ -20,6 +20,13 @@ the source available and preserve the license notices when distributing binaries
 - License: **Unlicense**
 - Use: resolving YouTube Music audio URLs on the user's device.
 
+The desktop app brings it in through `youtube-dl-exec` so the binary ships with the app.
+
+## `youtube-dl-exec`
+
+- License: MIT
+- Use: process wrapper that provides the `yt-dlp` binary.
+
 ## Other dependencies
 
 - Electron — MIT

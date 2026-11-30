@@ -12,8 +12,18 @@ export interface YoutubeLyrics {
   timed: Array<{ text: string; startTime: number; endTime: number }> | null;
 }
 
+export interface YoutubePlaylist {
+  playlistId: string;
+  title: string;
+  artist: string;
+  trackCount: number | null;
+  thumbnailUrl: string | null;
+}
+
 interface LyraDesktopYoutube {
   search(query: string): Promise<YoutubeSong[]>;
+  searchPlaylists(query: string): Promise<YoutubePlaylist[]>;
+  playlistVideos(playlistId: string): Promise<YoutubeSong[]>;
   resolveAudio(videoId: string): Promise<string | null>;
   lyrics(videoId: string): Promise<YoutubeLyrics>;
   embedUrl(videoId: string): string;

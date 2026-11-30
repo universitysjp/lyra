@@ -258,7 +258,7 @@ bun install
 bun run start
 ```
 
-Install `yt-dlp` for audio-only YouTube Music playback (or set `LYRA_YTDLP_PATH`). Without it, the app uses the YouTube embedded player. See [`clients/lyra-desktop/README.md`](clients/lyra-desktop/README.md) and [ADR-0006](docs/decisions/ADR-0006-youtube-music-playback-in-desktop-client.md).
+Install `yt-dlp` for audio-only YouTube Music playback (or set `LYRA_YTDLP_PATH`). The desktop app ships it through `youtube-dl-exec`, so a system install is normally not required. Without it, the app uses the YouTube embedded player. See [`clients/lyra-desktop/README.md`](clients/lyra-desktop/README.md) and [ADR-0006](docs/decisions/ADR-0006-youtube-music-playback-in-desktop-client.md).
 
 `ytmusic-api` is GPL-3.0; distributing the desktop app with it makes the combined desktop app subject to GPL-3.0. See [`clients/lyra-desktop/THIRD-PARTY-NOTICES.md`](clients/lyra-desktop/THIRD-PARTY-NOTICES.md).
 

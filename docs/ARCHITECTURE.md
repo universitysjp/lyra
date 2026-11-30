@@ -119,7 +119,7 @@ No service-specific logic lives here — only contracts.
 - The Import tab offers local files and YouTube Music. YTM imports use the normal catalog batch endpoint with `source=youtube-music`, `externalId`, and optional plain/synced lyrics; the worker uses those lyrics and runs the same AI/embedding pipeline. YTM tracks use `localTrackId = youtube:<videoId>` so library/RAG playback can stream them on the device.
 - No YouTube stream is proxied through Lyra and no YouTube cookies or PO tokens are stored by the backend.
 - The backend still owns import, enrichment, YTM lyrics storage and RAG.
-- `ytmusic-api` is GPL-3.0; distributing the desktop app with it makes the combined desktop application subject to GPL-3.0.
+- `ytmusic-api` is GPL-3.0; distributing the desktop app with it makes the combined desktop application subject to GPL-3.0. Audio is resolved through the bundled `youtube-dl-exec` wrapper around the Unlicense `yt-dlp` binary.
 
 ## 3. Event Flow
 

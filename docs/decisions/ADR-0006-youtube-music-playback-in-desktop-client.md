@@ -25,8 +25,8 @@ the server, and increase ToS risk.
   gateway, and exposes a preload bridge for YouTube Music search/lyrics and on-device audio
   resolution.
 - YouTube Music search and lyrics use `ytmusic-api` in the Electron main process.
-- Audio is resolved on-device with `yt-dlp`; if that is unavailable, playback falls back to the
-  YouTube embedded player.
+- Audio is resolved on-device with the bundled `youtube-dl-exec`/`yt-dlp`; if that is unavailable,
+  playback falls back to the YouTube embedded player.
 - The backend never resolves, proxies or caches YouTube audio streams.
 - Lyra's backend remains responsible for linking/importing metadata, YTM lyrics storage,
   enrichment, embeddings and playlist RAG.
@@ -37,8 +37,8 @@ the server, and increase ToS risk.
   runtime dependency on it.
 - Local and YouTube Music tracks can share one desktop queue, controls and lyrics view.
 - Browser CORS and autoplay constraints no longer affect YouTube Music support.
-- The desktop app needs `yt-dlp` installed (or `LYRA_YTDLP_PATH`) for audio-only playback; otherwise
-  the embedded player is used.
+- The desktop app uses the bundled `youtube-dl-exec`/`yt-dlp` for audio-only playback (or
+  `LYRA_YTDLP_PATH`); otherwise the embedded player is used.
 - `ytmusic-api` is GPL-3.0. Distributing the desktop app with it makes the combined desktop
   application subject to GPL-3.0; the source remains in this repository.
 - YouTube changes can still break search/playback; the app must keep the embed fallback and be
