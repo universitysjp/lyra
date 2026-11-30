@@ -32,6 +32,7 @@ export const ApiContext = createContext<IApiContext>({
     searchTracks: unavailable,
     importTracks: unavailable,
     getTrackLyrics: unavailable,
+    getTrackLyricsByLocalId: unavailable,
   },
   aiConnections: { get: unavailable, save: unavailable, remove: unavailable },
   playlists: { generate: unavailable },

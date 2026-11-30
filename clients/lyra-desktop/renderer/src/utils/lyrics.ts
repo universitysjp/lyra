@@ -5,6 +5,7 @@ export interface LyricLine {
 }
 
 const TIMESTAMP = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+const LEADING_TIMESTAMPS = /^(?:\s*\[[^\]]*\])+\s*/;
 
 const toSeconds = (minutes: string, seconds: string, fraction?: string): number => {
   const fractionSeconds = fraction ? Number(`0.${fraction.padEnd(3, '0').slice(0, 3)}`) : 0;
@@ -46,6 +47,23 @@ export const parseSyncedLyrics = (value: string | null | undefined): LyricLine[]
   });
 
   return lines.sort((left, right) => (left.timeSeconds ?? 0) - (right.timeSeconds ?? 0));
+};
+
+/**
+ * Recovers singable text from a synced payload whose timestamps are unusable (for example
+ * legacy YTM imports that stored `[NaN:00NaN]`). The timestamps are stripped so the drawer
+ * can still show the lyrics as plain text.
+ */
+export const plainTextFromSynced = (value: string | null | undefined): string => {
+  if (!value) {
+    return '';
+  }
+
+  return value
+    .split(/\r?\n/)
+    .map((line) => line.replace(LEADING_TIMESTAMPS, '').trim())
+    .filter((line) => line.length > 0)
+    .join('\n');
 };
 
 /** Splits plain lyrics into non-empty display lines. */

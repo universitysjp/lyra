@@ -8,6 +8,7 @@ import Banner from '../Feedback/Banner';
 import { pickAudioFiles } from '../../utils/filePicker';
 import { attachLocalAudio } from '../../utils/localAudioStore';
 import { youtubeBridge } from '../../integrations/youtube';
+import { beginStream, finishStream, isStreaming } from '../../utils/streamingState';
 
 /**
  * Lyra only stores metadata, so a track needs the matching file on this device before the
@@ -24,22 +25,36 @@ const MissingMediaNotice: React.FC = () => {
   const attach = async (): Promise<void> => {
     if (missingMedia.localTrackId.startsWith('youtube:')) {
       const videoId = missingMedia.localTrackId.slice('youtube:'.length);
-      const url = await youtubeBridge()?.resolveAudio(videoId);
 
-      if (!url) {
+      if (isStreaming(videoId)) {
         return;
       }
 
-      const items = (queue && queue.length > 0 ? queue : [missingMedia]).map((track) =>
-        track.localTrackId === missingMedia.localTrackId ? { ...track, mediaurl: url } : track,
-      );
-      const started = items.find((track) => track.id === missingMedia.id) ?? {
-        ...missingMedia,
-        mediaurl: url,
-      };
+      beginStream(videoId, missingMedia.name);
 
-      clearMissingMedia();
-      playTrack(started, items);
+      try {
+        const url = await youtubeBridge()?.resolveAudio(videoId);
+
+        if (!url) {
+          finishStream('This track could not be streamed. Try another result.');
+
+          return;
+        }
+
+        const items = (queue && queue.length > 0 ? queue : [missingMedia]).map((track) =>
+          track.localTrackId === missingMedia.localTrackId ? { ...track, mediaurl: url } : track,
+        );
+        const started = items.find((track) => track.id === missingMedia.id) ?? {
+          ...missingMedia,
+          mediaurl: url,
+        };
+
+        clearMissingMedia();
+        playTrack(started, items);
+        finishStream();
+      } catch {
+        finishStream('This track could not be streamed. Try another result.');
+      }
 
       return;
     }

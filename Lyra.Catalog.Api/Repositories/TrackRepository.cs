@@ -197,6 +197,20 @@ public sealed class TrackRepository(CatalogDbContext db) : ITrackRepository
             .SingleOrDefaultAsync(ct);
     }
 
+    public async Task<TrackLyricsResponse?> GetLyricsByLocalTrackIdAsync(
+        Guid userId, string localTrackId, CancellationToken ct)
+    {
+        return await db.UserTracks
+            .AsNoTracking()
+            .Where(link => link.UserId == userId && link.LocalTrackId == localTrackId)
+            .Select(link => new TrackLyricsResponse(
+                link.TrackId,
+                link.Track.IsEnriched,
+                link.Track.Lyrics,
+                link.Track.SyncedLyrics))
+            .SingleOrDefaultAsync(ct);
+    }
+
     public async Task<TrackLyricsApplyResult?> ApplyLyricsAsync(
         Guid trackId,
         string? lyrics,

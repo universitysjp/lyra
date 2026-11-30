@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef } from 'react';
 
 import useTrack from '../../hooks/useTrack';
 import useTrackLyrics from '../../hooks/useTrackLyrics';
-import { activeLyricIndex, parseSyncedLyrics, splitPlainLyrics } from '../../utils/lyrics';
+import {
+  activeLyricIndex,
+  parseSyncedLyrics,
+  plainTextFromSynced,
+  splitPlainLyrics,
+} from '../../utils/lyrics';
 
 interface IProps {
   open: boolean;
@@ -15,12 +20,20 @@ interface IProps {
  */
 const LyricsPanel: React.FC<IProps> = ({ open, onClose }) => {
   const { currentTrack, currentProgress, audioRef } = useTrack();
-  const { loading, error, lyrics } = useTrackLyrics(open ? currentTrack?.id : undefined);
+  const { loading, error, lyrics } = useTrackLyrics(open ? (currentTrack ?? undefined) : undefined);
 
   const lines = useMemo(() => {
     const synced = parseSyncedLyrics(lyrics?.syncedLyrics);
 
-    return synced.length > 0 ? synced : splitPlainLyrics(lyrics?.plainLyrics);
+    if (synced.length > 0) {
+      return synced;
+    }
+
+    const plain = splitPlainLyrics(lyrics?.plainLyrics);
+
+    // Legacy YTM imports stored `[NaN:00NaN]` timestamps. Keep the text usable even when the
+    // stored timing cannot be parsed.
+    return plain.length > 0 ? plain : splitPlainLyrics(plainTextFromSynced(lyrics?.syncedLyrics));
   }, [lyrics]);
 
   const isSynced = lines.some((line) => line.timeSeconds !== null);

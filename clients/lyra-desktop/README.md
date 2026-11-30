@@ -67,8 +67,27 @@ The catalog marks YTM tracks with `localTrackId = youtube:<videoId>` and the eve
 the supplied lyrics instead of LRCLIB and runs the same AI/embedding pipeline as local imports.
 Library and RAG playback detect the `youtube:` prefix and stream the track on the device.
 
+Stream URLs are cached for ten minutes and resolved once per track, so replaying a track starts
+immediately. The first resolve shows a global “Starting stream” state plus a per-row
+“Starting stream…” indicator and ignores duplicate clicks. Rows are prefetched on hover and the
+first streamed library row is warmed after load, so a normal click starts playback without waiting
+for extraction.
+
+Resolution runs through a long-lived Python worker (`src/main/yt_dlp_worker.py`) that imports
+`yt_dlp` once and answers URL requests over stdin/stdout. That removes the several-second Python
+and extractor startup paid by a fresh CLI invocation. The worker uses the Android player client and
+falls back to the `youtube-dl-exec` CLI when Python or the worker is unavailable. Requests time out
+after 20 seconds instead of hanging.
+
+Lyrics load by `localTrackId`, so they work for library rows and RAG playlist rows. When the
+catalog has no lyrics yet (or the request fails), streamed tracks fall back to the on-device YTM
+client, which also covers previews that have not been imported. YouTube Music sometimes omits cue
+times; those lyrics are stored as plain text instead of LRC, and legacy `[NaN:00NaN]` rows are
+shown as plain lines rather than disappearing.
+
 The backend never streams YouTube audio. `youtube-dl-exec` supplies the `yt-dlp` binary; set
-`LYRA_YTDLP_PATH` to override it.
+`LYRA_YTDLP_PATH` to override it and `LYRA_PYTHON` to choose the Python executable used by the
+warm worker (defaults to `python3`, or `python` on Windows).
 
 ## Licensing
 

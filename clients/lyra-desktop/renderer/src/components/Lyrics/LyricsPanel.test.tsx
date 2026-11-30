@@ -83,6 +83,20 @@ describe('LyricsPanel', () => {
     expect(screen.getByText('Tap a line to jump to it.')).toBeInTheDocument();
   });
 
+  it('shows legacy [NaN:00NaN] lyrics as plain text', async () => {
+    backend.setLyrics('track-1', {
+      plainLyrics: null,
+      syncedLyrics: "[NaN:00NaN]One, two, three, uh!\n[NaN:00NaN]My baby don't mess around",
+    });
+
+    await render();
+
+    expect(await screen.findByText('One, two, three, uh!')).toBeInTheDocument();
+    expect(screen.getByText("My baby don't mess around")).toBeInTheDocument();
+    expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Tap a line to jump to it.')).not.toBeInTheDocument();
+  });
+
   it('falls back to plain lyrics when no synced version exists', async () => {
     backend.setLyrics('track-1', {
       plainLyrics: 'plain line one\nplain line two',

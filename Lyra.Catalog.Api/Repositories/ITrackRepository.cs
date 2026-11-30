@@ -34,6 +34,10 @@ public interface ITrackRepository
     Task<TrackLyricsResponse?> GetLyricsAsync(
         Guid userId, Guid trackId, CancellationToken ct);
 
+    /// <summary>Returns lyrics for one owned track by the caller's local/streaming id.</summary>
+    Task<TrackLyricsResponse?> GetLyricsByLocalTrackIdAsync(
+        Guid userId, string localTrackId, CancellationToken ct);
+
     /// <summary>
     /// Stores lyrics found before AI enrichment completes. Existing non-null values are
     /// preserved when the incoming value is empty, and the track is not marked enriched.

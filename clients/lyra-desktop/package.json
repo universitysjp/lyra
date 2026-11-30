@@ -28,7 +28,8 @@
       }
     ],
     "asarUnpack": [
-      "node_modules/youtube-dl-exec/bin/**"
+      "node_modules/youtube-dl-exec/bin/**",
+      "src/main/yt_dlp_worker.py"
     ]
   },
   "devDependencies": {

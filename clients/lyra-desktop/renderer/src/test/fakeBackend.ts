@@ -548,6 +548,24 @@ export const createFakeBackend = (options: FakeBackendOptions = {}): FakeBackend
       return json(202, { submitted: items.length, imported, duplicates: items.length - imported });
     }
 
+    if (path === '/api/catalog/tracks/lyrics' && method === 'GET') {
+      const localTrackId = url.searchParams.get('localTrackId') ?? '';
+      const track = libraryOf(user.userId).find((item) => item.localTrackId === localTrackId);
+
+      if (!track) {
+        return problem(404, 'Not Found', 'Track not found in this library.');
+      }
+
+      const stored = backend.lyrics.get(track.id);
+
+      return json(200, {
+        trackId: track.id,
+        isEnriched: track.isEnriched,
+        plainLyrics: stored?.plainLyrics ?? null,
+        syncedLyrics: stored?.syncedLyrics ?? null,
+      } satisfies TrackLyricsDto);
+    }
+
     const lyricsMatch = /^\/api\/catalog\/tracks\/([^/]+)\/lyrics$/.exec(path);
 
     if (lyricsMatch && method === 'GET') {

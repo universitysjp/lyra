@@ -1,7 +1,10 @@
 import { Link } from 'react-router-dom';
 
 import Artwork from '../Artwork/Artwork';
+import useStreamPrefetch from '../../hooks/useStreamPrefetch';
 import useTrack from '../../hooks/useTrack';
+import { youtubeVideoId } from '../../integrations/youtube';
+import { useStreamingState } from '../../utils/streamingState';
 
 import type { ITrack } from '../../types/types';
 
@@ -24,6 +27,8 @@ const TrackList: React.FC<IProps> = ({
   showAlbum = true,
 }) => {
   const { currentTrack, currentState, toggleTrack } = useTrack();
+  const prefetch = useStreamPrefetch();
+  const stream = useStreamingState();
 
   const activate = (track: ITrack): void => {
     if (track.localTrackId.startsWith('youtube:')) {
@@ -52,12 +57,15 @@ const TrackList: React.FC<IProps> = ({
         const selected = currentTrack?.id === track.id;
         const playing = selected && currentState === 'playing';
         const reason = reasonFor?.(track);
+        const videoId = youtubeVideoId(track.localTrackId);
+        const streaming = Boolean(videoId && stream?.videoId === videoId && !stream.error);
 
         return (
           <div
             key={track.id}
             role='listitem'
             className={selected ? 'track-row is-current' : 'track-row'}
+            onMouseEnter={() => prefetch(track)}
           >
             <button
               type='button'
@@ -65,6 +73,7 @@ const TrackList: React.FC<IProps> = ({
               title={playing ? `Pause ${track.name}` : `Play ${track.name}`}
               aria-label={playing ? `Pause ${track.name}` : `Play ${track.name}`}
               onClick={() => activate(track)}
+              onFocus={() => prefetch(track)}
             >
               <Artwork
                 className='track-art'
@@ -88,7 +97,12 @@ const TrackList: React.FC<IProps> = ({
               </button>
               <span className='track-artist'>{track.artist}</span>
               {reason && <span className='track-reason'>{reason}</span>}
-              {!track.mediaurl && (
+              {streaming && (
+                <span className='track-streaming'>
+                  <span className='spinner' aria-hidden='true' /> Starting stream…
+                </span>
+              )}
+              {!track.mediaurl && !streaming && (
                 <button
                   type='button'
                   className='btn btn-quiet btn-sm track-attach'

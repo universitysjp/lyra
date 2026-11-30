@@ -2345,3 +2345,41 @@ h4 {
     transform: rotate(360deg);
   }
 }
+
+.streaming-notice {
+  position: fixed;
+  right: 24px;
+  bottom: 104px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 420px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(18, 20, 24, 0.96);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.streaming-notice-error {
+  border-color: rgba(255, 122, 122, 0.4);
+  color: #ffd7d7;
+}
+
+.track-streaming {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent);
+  font-size: 0.72rem;
+  letter-spacing: 0.01em;
+}
+
+.track-streaming .spinner {
+  width: 11px;
+  height: 11px;
+  border-width: 1.5px;
+}

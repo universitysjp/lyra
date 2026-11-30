@@ -82,6 +82,22 @@ public static class TrackEndpoints
         .Produces(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status404NotFound);
 
+        group.MapGet("/lyrics", async Task<Ok<TrackLyricsResponse>> (
+            string localTrackId,
+            ClaimsPrincipal principal,
+            ITrackQueryService queryService,
+            CancellationToken ct) =>
+        {
+            var userId = principal.GetUserId();
+            var lyrics = await queryService.GetLyricsByLocalTrackIdAsync(userId, localTrackId, ct);
+            return TypedResults.Ok(lyrics);
+        })
+        .WithName("GetTrackLyricsByLocalId")
+        .WithSummary("Get lyrics for one owned track by local or streaming id")
+        .Produces<TrackLyricsResponse>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status404NotFound);
+
         return app;
     }
 }

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { activeLyricIndex, parseSyncedLyrics, splitPlainLyrics } from './lyrics';
+import {
+  activeLyricIndex,
+  parseSyncedLyrics,
+  plainTextFromSynced,
+  splitPlainLyrics,
+} from './lyrics';
 
 describe('parseSyncedLyrics', () => {
   it('parses timestamps, metadata tags and repeated timestamps', () => {
@@ -24,6 +29,20 @@ describe('parseSyncedLyrics', () => {
   it('returns an empty list for missing or unsynced text', () => {
     expect(parseSyncedLyrics(null)).toEqual([]);
     expect(parseSyncedLyrics('just a plain line')).toEqual([]);
+  });
+});
+
+describe('plainTextFromSynced', () => {
+  it('strips valid and malformed timestamp prefixes', () => {
+    expect(
+      plainTextFromSynced(
+        '[00:01.00]first line\n[NaN:00NaN]second line\n[00:02.00][00:04.00]repeated',
+      ),
+    ).toBe('first line\nsecond line\nrepeated');
+  });
+
+  it('returns an empty string for missing text', () => {
+    expect(plainTextFromSynced(null)).toBe('');
   });
 });
 

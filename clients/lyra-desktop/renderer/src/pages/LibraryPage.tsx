@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 
 import Banner from '../components/Feedback/Banner';
@@ -9,6 +10,7 @@ import useAttachAudio from '../hooks/useAttachAudio';
 import useConnectLocalFiles from '../hooks/useConnectLocalFiles';
 import useLibrary from '../hooks/useLibrary';
 
+import { youtubeBridge, youtubeVideoId } from '../integrations/youtube';
 import { albumGroupId } from '../utils/artwork';
 import { totalSeconds } from '../api/mappers';
 
@@ -18,6 +20,18 @@ const LibraryPage: React.FC = () => {
     useLibrary();
   const attach = useAttachAudio();
   const { connect, busy: connecting, result: connectResult } = useConnectLocalFiles();
+  const bridge = youtubeBridge();
+
+  // Warm the first streamed row so pressing play on it starts immediately.
+  useEffect(() => {
+    const firstVideoId = tracks
+      .map((track) => youtubeVideoId(track.localTrackId))
+      .find((videoId) => Boolean(videoId));
+
+    if (firstVideoId) {
+      void bridge?.prefetchAudio(firstVideoId);
+    }
+  }, [bridge, tracks]);
 
   const minutes = Math.round(totalSeconds(tracks) / 60);
   const durationLabel = minutes === 0 ? 'under a minute' : `${minutes} min`;

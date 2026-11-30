@@ -4,7 +4,8 @@ import { pickAudioFiles } from '../utils/filePicker';
 import { attachLocalAudio } from '../utils/localAudioStore';
 import useLibrary from './useLibrary';
 import useTrack from './useTrack';
-import { youtubeBridge } from '../integrations/youtube';
+import { youtubeBridge, youtubeVideoId } from '../integrations/youtube';
+import { beginStream, finishStream, isStreaming } from '../utils/streamingState';
 
 import type { ITrack } from '../types/types';
 
@@ -18,18 +19,45 @@ const useAttachAudio = () => {
 
   return useCallback(
     async (track: ITrack, queue?: ITrack[]): Promise<void> => {
-      if (track.localTrackId.startsWith('youtube:')) {
-        const videoId = track.localTrackId.slice('youtube:'.length);
-        const url = await youtubeBridge()?.resolveAudio(videoId);
+      const videoId = youtubeVideoId(track.localTrackId);
 
-        if (!url) {
-          console.warn('YouTube Music audio is unavailable for this track.');
-
+      if (videoId) {
+        if (isStreaming(videoId)) {
           return;
         }
 
-        const started = { ...track, mediaurl: url };
-        playTrack(started, [started]);
+        beginStream(videoId, track.name);
+
+        try {
+          const url = await youtubeBridge()?.resolveAudio(videoId);
+
+          if (!url) {
+            finishStream('This track could not be streamed. Try another result.');
+
+            return;
+          }
+
+          const items = (queue && queue.length > 0 ? queue : tracks).map((item) =>
+            item.localTrackId === track.localTrackId ? { ...item, mediaurl: url } : item,
+          );
+          const started = items.find((item) => item.id === track.id) ?? {
+            ...track,
+            mediaurl: url,
+          };
+
+          playTrack(started, items);
+          finishStream();
+
+          // Warm the next streamed track so pressing Next feels instant.
+          const next = items[items.findIndex((item) => item.id === track.id) + 1];
+          const nextVideoId = next ? youtubeVideoId(next.localTrackId) : null;
+
+          if (nextVideoId) {
+            void youtubeBridge()?.prefetchAudio(nextVideoId);
+          }
+        } catch {
+          finishStream('This track could not be streamed. Try another result.');
+        }
 
         return;
       }

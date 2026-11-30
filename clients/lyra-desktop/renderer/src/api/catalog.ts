@@ -16,6 +16,7 @@ export interface CatalogApi {
   searchTracks(query: string, signal?: AbortSignal): Promise<TrackDto[]>;
   importTracks(tracks: TrackMetadataItem[], signal?: AbortSignal): Promise<ImportTracksResponse>;
   getTrackLyrics(trackId: string, signal?: AbortSignal): Promise<TrackLyricsDto>;
+  getTrackLyricsByLocalId(localTrackId: string, signal?: AbortSignal): Promise<TrackLyricsDto>;
 }
 
 /** Lyra.Catalog.Api endpoints exposed through the gateway. */
@@ -45,5 +46,11 @@ export const createCatalogApi = (client: LyraClient): CatalogApi => ({
       `/api/catalog/tracks/${encodeURIComponent(trackId)}/lyrics`,
       { signal },
     );
+  },
+
+  getTrackLyricsByLocalId(localTrackId, signal) {
+    const params = new URLSearchParams({ localTrackId });
+
+    return client.request<TrackLyricsDto>(`/api/catalog/tracks/lyrics?${params}`, { signal });
   },
 });

@@ -52,6 +52,7 @@ No service-specific logic lives here — only contracts.
 - `GET /api/catalog/tracks`: paged, newest-first user library, served cache-aside from Redis.
 - `GET /api/catalog/tracks/search?q=`: fuzzy title/artist search using PostgreSQL `pg_trgm` `similarity(...)`, ordered by score and always joined through `user_tracks`.
 - `GET /api/catalog/tracks/{trackId}/lyrics`: returns `IsEnriched`, `PlainLyrics`, and `SyncedLyrics` for one track the caller owns. A track owned by another user returns `404`.
+- `GET /api/catalog/tracks/lyrics?localTrackId=...`: the same response looked up by the caller's `localTrackId`, which also covers streamed `youtube:<videoId>` and RAG playlist rows that do not carry the catalog GUID.
 - `TrackResponse` exposes `HasLyrics` / `HasSyncedLyrics` flags so list pages stay small while the player can fetch lyrics lazily.
 - Redis cache-aside:
   - Library pages are keyed `catalog:tracks:{userId}:v{version}:p{page}:s{pageSize}`.
@@ -117,6 +118,8 @@ No service-specific logic lives here — only contracts.
 - The renderer preserves the Lyra client features: login, local import/batch, library, albums, search, AI playlist generation and settings.
 - Electron's main process serves the built renderer, proxies `/api` to the Lyra gateway, and exposes a preload bridge for YouTube Music search/lyrics and on-device audio resolution.
 - The Import tab offers local files and YouTube Music. YTM imports use the normal catalog batch endpoint with `source=youtube-music`, `externalId`, and optional plain/synced lyrics; the worker uses those lyrics and runs the same AI/embedding pipeline. YTM tracks use `localTrackId = youtube:<videoId>` so library/RAG playback can stream them on the device.
+- Playback resolution uses a long-lived Python worker (`src/main/yt_dlp_worker.py`) that imports `yt_dlp` once and answers URL requests over stdin/stdout, removing per-track Python/extractor startup. The worker prefers the Android player client and falls back to the bundled `youtube-dl-exec` CLI. Resolved URLs are cached for ten minutes, rows are prefetched on hover, and the first streamed library row is warmed after load.
+- Lyrics are fetched through the catalog by `localTrackId`; streamed tracks fall back to the on-device YTM client when the catalog has no lyrics or the request fails, so unimported previews still show lyrics. YTM lyrics with missing cue times are stored as plain text, and legacy `[NaN:00NaN]` rows render as plain lines.
 - No YouTube stream is proxied through Lyra and no YouTube cookies or PO tokens are stored by the backend.
 - The backend still owns import, enrichment, YTM lyrics storage and RAG.
 - `ytmusic-api` is GPL-3.0; distributing the desktop app with it makes the combined desktop application subject to GPL-3.0. Audio is resolved through the bundled `youtube-dl-exec` wrapper around the Unlicense `yt-dlp` binary.
