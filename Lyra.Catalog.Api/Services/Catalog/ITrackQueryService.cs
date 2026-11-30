@@ -12,4 +12,10 @@ public interface ITrackQueryService
 
     Task<TrackLyricsResponse> GetLyricsAsync(
         Guid userId, Guid trackId, CancellationToken ct);
+
+    Task<TrackLyricsResponse> GetLyricsByLocalTrackIdAsync(
+        Guid userId, string localTrackId, CancellationToken ct);
+
+    Task<IReadOnlyList<EnrichmentStatusResponse>> GetEnrichmentStatusAsync(
+        Guid userId, IReadOnlyCollection<string> localTrackIds, CancellationToken ct);
 }

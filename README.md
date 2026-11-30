@@ -19,7 +19,8 @@
 1. The Flutter mobile app reads local audio files and extracts ID3 metadata (title, artist, duration, etc.) — **no audio data is ever uploaded**.
 2. Metadata is synced in batches to `Lyra.Catalog.Api`, deduplicated via a deterministic `TrackFingerprint` (SHA-256 of normalized `Title + Artist + DurationSeconds`), and stored for fast retrieval.
 3. A `SongImportedEvent` is published to RabbitMQ, triggering asynchronous enrichment by `Lyra.Enrichment.Worker`:
-   - Fetch plain and synced lyrics from [LRCLIB](https://lrclib.net/). Metadata is normalized for the query only (file extensions and filename noise such as `(mp3.pm)` are stripped), then an exact lookup is attempted. If LRCLIB returns `404`, the v2 search endpoint supplies candidate metadata which is scored title-first (55% title, 30% duration, 15% artist) before the best qualifying candidate is fetched.
+   - Fetch plain and synced lyrics from [LRCLIB](https://lrclib.net/). Metadata is normalized for the query only (file extensions and noise such as `(mp3.pm)`, `(feat. …)` and `(Cover)` are stripped), then an exact lookup is attempted. If LRCLIB returns `404`, the v2 search endpoint supplies candidate metadata which is scored title-first (55% title, 30% duration, 15% artist) before the best qualifying candidate is fetched. A plain record without a duration is accepted when its title is an exact match; synced lyrics keep the strict duration rule.
+   - If LRCLIB still has no lyrics, an optional **YouTube Music metadata resolver** searches its `songs` category for the canonical title/artist, validates the candidate against the local title/artist/duration, and retries LRCLIB with it. YouTube Music is never asked for lyrics; it only repairs messy metadata.
    - Store whatever lyrics were found **before** resolving the AI provider, so a missing/broken AI connection never loses successful lyrics.
    - Categorize mood, themes, and energy level via an LLM using `Microsoft.Extensions.AI` and the caller's encrypted, per-user AI provider connection.
 4. A `SongEnrichedEvent` is published and consumed independently by `Lyra.Catalog.Api` (marks tracks enriched and invalidates linked users' cached libraries) and by `Lyra.PlaylistRag.Api` (upserts vector embeddings into PostgreSQL `pgvector`). `Lyra.PlaylistRag.Api` also consumes `SongImportedEvent` to keep a per-user `(UserId, TrackId) → LocalTrackId` ownership map.
@@ -81,6 +82,7 @@ Lyra.AI/                 # Shared Microsoft.Extensions.AI provider adapter
 Lyra.Enrichment.Worker/
 Lyra.PlaylistRag.Api/     # RAG event ingestion, embeddings, and playlist generation
 clients/lyra-player/      # React/Vite reference client used to exercise the backend
+clients/lyra-desktop/     # Electron player for local files + YouTube Music on the device
 tests/
   Lyra.Identity.Api.Tests/
   Lyra.Catalog.Api.Tests/
@@ -208,10 +210,28 @@ LRCLIB matching is configurable in `Lyra.Enrichment.Worker/appsettings.json` und
 | `MaxCandidateDetailFetches` | `3` | How many highest-scoring eligible candidates are fetched until one returns usable lyrics. |
 | `FuzzyMatchThreshold` | `85` | Minimum combined score on the 0–100 scale. Candidates below it are never fetched. |
 | `DurationToleranceSeconds` | `20` | Duration window used by the 30% duration component; lower it for stricter synced-lyric alignment. |
+| `AllowPlainWithoutDuration` | `true` | Accept a plain-text record with a missing duration when the title is an exact match. Synced lyrics keep the duration rule. |
+| `PlainFallbackTitleThreshold` | `0.9` | Title similarity required by that plain-text fallback. |
 | `SuccessCacheMinutes` | `1440` | In-memory cache lifetime for successful lookups. |
 | `NotFoundCacheMinutes` | `360` | In-memory cache lifetime for definitive not-found results. |
 
 Transient failures (`408`, `429`, `5xx`, network timeouts) are never cached; they surface as `LrclibRequestException` so MassTransit retries them.
+
+### YouTube Music metadata resolver
+
+`Lyra.Enrichment.Worker` can use YouTube Music’s public search only to recover a canonical song title/artist when the local metadata is messy. It never fetches lyrics from YouTube Music; LRCLIB remains the lyrics source. It is best-effort and only runs after a local LRCLIB miss.
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `Enabled` | `true` | Turn the resolver off without changing code. |
+| `MaxCandidates` | `3` | Validated YTM results tried against LRCLIB, in order. |
+| `TitleSimilarityThreshold` | `0.9` | Title overlap needed to accept a candidate outright. |
+| `ArtistSimilarityThreshold` | `0.5` | Artist overlap needed when the title match is weaker. |
+| `DurationToleranceSeconds` | `5` | Duration window used with the artist signal. |
+| `SuccessCacheMinutes` | `1440` | Resolution cache lifetime. |
+| `NegativeCacheMinutes` | `360` | Cache lifetime for a “no confident match” result. |
+
+The resolver is an unofficial InnerTube integration and can be blocked or changed by YouTube. Failures return no candidate and never fail enrichment. See [ADR-0005](docs/decisions/ADR-0005-youtube-music-metadata-resolver.md).
 
 ### Run the React Client
 
@@ -227,6 +247,20 @@ bun run build      # production build
 ```
 
 Set `VITE_BACKEND_URL` in a local `.env.local` file to point the dev proxy at a different gateway.
+
+### Run the Desktop App
+
+The Electron client (`clients/lyra-desktop`) plays local files and YouTube Music on the device. The backend is not involved in searching or streaming.
+
+```bash
+cd clients/lyra-desktop
+bun install
+bun run start
+```
+
+Install `yt-dlp` for audio-only YouTube Music playback (or set `LYRA_YTDLP_PATH`). The desktop app ships it through `youtube-dl-exec`, so a system install is normally not required. Without it, the app uses the YouTube embedded player. See [`clients/lyra-desktop/README.md`](clients/lyra-desktop/README.md) and [ADR-0006](docs/decisions/ADR-0006-youtube-music-playback-in-desktop-client.md).
+
+`ytmusic-api` is GPL-3.0; distributing the desktop app with it makes the combined desktop app subject to GPL-3.0. See [`clients/lyra-desktop/THIRD-PARTY-NOTICES.md`](clients/lyra-desktop/THIRD-PARTY-NOTICES.md).
 
 ### Local Files and Lyrics in the React Client
 

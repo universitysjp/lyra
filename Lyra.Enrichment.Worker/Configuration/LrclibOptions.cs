@@ -20,6 +20,15 @@ public sealed class LrclibOptions
 
     public double DurationToleranceSeconds { get; set; } = 20;
 
+    /// <summary>
+    /// Accept a plain-text record whose duration is missing when the title is an exact
+    /// match. Some community records (common for regional music) have no duration; without
+    /// this they can never pass the combined score threshold.
+    /// </summary>
+    public bool AllowPlainWithoutDuration { get; set; } = true;
+
+    public double PlainFallbackTitleThreshold { get; set; } = 0.9;
+
     public int SuccessCacheMinutes { get; set; } = 1440;
 
     public int NotFoundCacheMinutes { get; set; } = 360;

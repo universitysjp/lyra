@@ -1,0 +1,50 @@
+{
+  "name": "lyra-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron shell for the Lyra React client with on-device YouTube Music search and playback.",
+  "main": "src/main/index.cjs",
+  "scripts": {
+    "dev": "concurrently -k -s first \"bun --cwd renderer run dev\" \"wait-on http://localhost:3000 && cross-env LYRA_DEV_URL=http://localhost:3000 electron .\"",
+    "start": "electron .",
+    "build:renderer": "bun --cwd renderer run build",
+    "build": "bun run build:renderer && electron-builder",
+    "check": "node --check src/main/index.cjs && node --check src/main/server.cjs && node --check src/main/youtube.cjs && node --check src/preload.cjs && bun --cwd renderer run check"
+  },
+  "build": {
+    "appId": "app.lyra.desktop",
+    "productName": "Lyra",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "renderer/dist",
+        "to": "app"
+      }
+    ],
+    "asarUnpack": [
+      "node_modules/youtube-dl-exec/bin/**",
+      "src/main/yt_dlp_worker.py"
+    ]
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "concurrently": "^9.2.1",
+    "cross-env": "^10.1.0",
+    "wait-on": "^9.0.1"
+  },
+  "dependencies": {
+    "youtube-dl-exec": "^3.1.20",
+    "ytmusic-api": "^6.0.0"
+  },
+  "trustedDependencies": [
+    "electron",
+    "youtube-dl-exec"
+  ]
+}

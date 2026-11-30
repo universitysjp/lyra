@@ -34,17 +34,18 @@ public sealed class LrclibLyricsClient(
             throw new InvalidOperationException("The LRCLIB HTTP base address is not configured.");
         }
 
-        var normalizedTitle = LrclibMetadataNormalizer.NormalizeTitle(title);
+        var searchTitles = LrclibMetadataNormalizer.SearchTitleVariants(title, artist);
         var normalizedArtist = LrclibMetadataNormalizer.NormalizeArtist(artist);
         var normalizedAlbum = LrclibMetadataNormalizer.NormalizeAlbumQuery(album);
 
-        if (string.IsNullOrWhiteSpace(normalizedTitle))
+        if (searchTitles.Count == 0)
         {
             throw new ArgumentException("A track title is required for LRCLIB.");
         }
 
+        var searchTitle = searchTitles[0];
         var cacheKey = BuildCacheKey(
-            normalizedTitle,
+            searchTitle,
             normalizedArtist,
             normalizedAlbum,
             durationSeconds);
@@ -53,7 +54,7 @@ public sealed class LrclibLyricsClient(
         {
             logger?.LogDebug(
                 "LRCLIB lookup cache hit for {Title} by {Artist}.",
-                normalizedTitle,
+                searchTitle,
                 normalizedArtist);
             return cached.Lyrics;
         }
@@ -61,7 +62,7 @@ public sealed class LrclibLyricsClient(
         try
         {
             var result = await LookupAsync(
-                normalizedTitle,
+                searchTitles,
                 normalizedArtist,
                 normalizedAlbum,
                 durationSeconds,
@@ -75,7 +76,7 @@ public sealed class LrclibLyricsClient(
             logger?.LogWarning(
                 exception,
                 "LRCLIB request failed for {Title} by {Artist}; status {StatusCode}, transient={IsTransient}, retryAfter={RetryAfter}.",
-                normalizedTitle,
+                searchTitle,
                 normalizedArtist,
                 exception.StatusCode,
                 exception.IsTransient,
@@ -85,12 +86,13 @@ public sealed class LrclibLyricsClient(
     }
 
     private async Task<LyricsResult> LookupAsync(
-        string title,
+        IReadOnlyList<string> titles,
         string artist,
         string? album,
         int durationSeconds,
         CancellationToken ct)
     {
+        var title = titles[0];
         LrclibLyricsResponse? exact = null;
 
         if (!string.IsNullOrWhiteSpace(artist))
@@ -135,7 +137,7 @@ public sealed class LrclibLyricsClient(
                 artist);
         }
 
-        var candidates = await SearchAsync(title, artist, ct);
+        var candidates = await SearchAsync(titles, artist, durationSeconds, ct);
         if (candidates.Count == 0)
         {
             logger?.LogInformation(
@@ -147,7 +149,7 @@ public sealed class LrclibLyricsClient(
 
         var evaluated = candidates
             .Where(candidate => candidate.Id > 0 && !candidate.Instrumental)
-            .Select(candidate => ScoreCandidate(candidate, title, artist, durationSeconds))
+            .Select(candidate => ScoreCandidate(candidate, titles, artist, durationSeconds))
             .ToList();
 
         logger?.LogInformation(
@@ -192,6 +194,19 @@ public sealed class LrclibLyricsClient(
             }
 
             acceptable.Add(candidate);
+        }
+
+        if (acceptable.Count == 0)
+        {
+            acceptable = FindPlainFallback(evaluated);
+            if (acceptable.Count > 0)
+            {
+                logger?.LogInformation(
+                    "LRCLIB accepted {AcceptableCount} plain candidate(s) without a duration for {Title} by {Artist}.",
+                    acceptable.Count,
+                    title,
+                    artist);
+            }
         }
 
         if (acceptable.Count == 0)
@@ -271,28 +286,50 @@ public sealed class LrclibLyricsClient(
     }
 
     private async Task<IReadOnlyList<LrclibSearchCandidate>> SearchAsync(
-        string title,
+        IReadOnlyList<string> titles,
         string artist,
+        int durationSeconds,
         CancellationToken ct)
     {
-        var attempts = new List<(string? Artist, string Strategy)>
+        var primaryArtist = PrimaryArtist(artist);
+        var attempts = new List<(string Title, string? Artist, string Strategy)>();
+        var seenAttempts = new HashSet<(string Title, string? Artist)>();
+
+        void AddAttempt(string title, string? attemptArtist, string strategy)
         {
-            (string.IsNullOrWhiteSpace(artist) ? null : artist, "full artist"),
-            (PrimaryArtist(artist), "primary artist"),
-            (null, "title only")
-        };
+            if (string.IsNullOrWhiteSpace(title)
+                || !seenAttempts.Add((title, attemptArtist)))
+            {
+                return;
+            }
+
+            attempts.Add((title, attemptArtist, strategy));
+        }
+
+        for (var index = 0; index < titles.Count; index++)
+        {
+            var title = titles[index];
+            if (index == 0)
+            {
+                if (!string.IsNullOrWhiteSpace(artist))
+                {
+                    AddAttempt(title, artist, "full artist");
+                }
+
+                AddAttempt(title, primaryArtist, "primary artist");
+                AddAttempt(title, null, "title only");
+            }
+            else
+            {
+                AddAttempt(title, null, "cleaned title");
+            }
+        }
 
         var collected = new List<LrclibSearchCandidate>();
         var seen = new HashSet<long>();
-        var seenArtists = new HashSet<string?>();
 
-        foreach (var (attemptArtist, strategy) in attempts)
+        foreach (var (title, attemptArtist, strategy) in attempts)
         {
-            if (!seenArtists.Add(attemptArtist))
-            {
-                continue;
-            }
-
             var batch = await SearchOnceAsync(title, attemptArtist, ct);
             var added = 0;
 
@@ -312,13 +349,34 @@ public sealed class LrclibLyricsClient(
                 title,
                 added);
 
-            if (batch.Any(candidate => candidate.HasLyricsAvailability))
+            if (batch.Any(candidate =>
+                IsAcceptableCandidate(candidate, titles, artist, durationSeconds)))
             {
                 break;
             }
         }
 
         return collected;
+    }
+
+    /// <summary>
+    /// A batch with lyrics is not enough to stop the search ladder: a weak match can carry
+    /// lyrics while a broader query holds the right cut. Only stop on a candidate that would
+    /// actually be accepted below.
+    /// </summary>
+    private bool IsAcceptableCandidate(
+        LrclibSearchCandidate candidate,
+        IReadOnlyList<string> titles,
+        string artist,
+        int durationSeconds)
+    {
+        if (candidate.Id <= 0 || candidate.Instrumental || !candidate.HasLyricsAvailability)
+        {
+            return false;
+        }
+
+        return ScoreCandidate(candidate, titles, artist, durationSeconds).TotalScore
+            >= _options.FuzzyMatchThreshold;
     }
 
     private async Task<IReadOnlyList<LrclibSearchCandidate>> SearchOnceAsync(
@@ -505,14 +563,15 @@ public sealed class LrclibLyricsClient(
 
     private ScoredCandidate ScoreCandidate(
         LrclibSearchCandidate candidate,
-        string targetTitle,
+        IReadOnlyList<string> targetTitles,
         string targetArtist,
         int targetDurationSeconds)
     {
-        var titleScore = Math.Clamp(
-            TrackTextSimilarity.TitleSimilarity(targetTitle, candidate.TrackName) * 100,
-            0,
-            100);
+        var titleScore = targetTitles
+            .Select(title => TrackTextSimilarity.TitleSimilarity(title, candidate.TrackName))
+            .DefaultIfEmpty(0)
+            .Max();
+        titleScore = Math.Clamp(titleScore * 100, 0, 100);
         var durationScore = Math.Clamp(
             TrackTextSimilarity.DurationSimilarity(
                 targetDurationSeconds,
@@ -536,6 +595,29 @@ public sealed class LrclibLyricsClient(
             durationScore,
             artistScore,
             totalScore);
+    }
+
+    private List<ScoredCandidate> FindPlainFallback(IEnumerable<ScoredCandidate> evaluated)
+    {
+        if (!_options.AllowPlainWithoutDuration)
+        {
+            return [];
+        }
+
+        var threshold = _options.PlainFallbackTitleThreshold * 100;
+
+        var fallback = evaluated
+            .Where(candidate => candidate.Candidate.HasPlainLyrics
+                && !candidate.Candidate.HasSyncedLyrics
+                && !candidate.Candidate.HasWordSync
+                && (candidate.Candidate.Duration is null || candidate.Candidate.Duration <= 0)
+                && candidate.TitleScore >= threshold)
+            .OrderByDescending(candidate => candidate.TitleScore)
+            .ThenByDescending(candidate => candidate.ArtistScore)
+            .Take(Math.Max(0, _options.MaxFuzzyCandidates))
+            .ToList();
+
+        return fallback;
     }
 
     private void Cache(string key, LyricsResult lyrics)

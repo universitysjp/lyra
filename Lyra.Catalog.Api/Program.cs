@@ -7,6 +7,7 @@ using Lyra.Catalog.Api.Middleware;
 using Lyra.Catalog.Api.Repositories;
 using Lyra.Catalog.Api.Services.Caching;
 using Lyra.Catalog.Api.Services.Catalog;
+using Lyra.Catalog.Api.Services.Notifications;
 using Lyra.Contracts.Authentication;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
@@ -100,6 +101,7 @@ builder.Services.AddScoped<ITrackIngestionService, TrackIngestionService>();
 builder.Services.AddScoped<ITrackQueryService, TrackQueryService>();
 builder.Services.AddScoped<ITrackEnrichmentService, TrackEnrichmentService>();
 builder.Services.AddScoped<ITrackLyricsService, TrackLyricsService>();
+builder.Services.AddSingleton<IEnrichmentEventHub, EnrichmentEventHub>();
 
 // 5. API configuration
 builder.Services.AddOpenApi();
@@ -127,6 +129,7 @@ app.UseAuthorization();
 
 // 9. Endpoint registration
 app.MapTrackEndpoints();
+app.MapEnrichmentEndpoints();
 
 app.Run();
 

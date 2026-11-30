@@ -164,6 +164,52 @@ public class PlaylistCandidateSearchTests : IClassFixture<VectorPostgresTestFixt
     }
 
     [Fact]
+    public async Task SearchAsync_DoesNotCapAnExplicitlyRequestedArtist()
+    {
+        await ResetAsync();
+        await using var db = CreateDb();
+        var user = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        for (var index = 0; index < 4; index++)
+        {
+            AddTrack(
+                db,
+                user,
+                Guid.NewGuid(),
+                $"local-abba-{index}",
+                $"ABBA {index}",
+                "ABBA",
+                VectorOf(1, index * 0.01f),
+                now,
+                energy: 8);
+        }
+
+        AddTrack(
+            db,
+            user,
+            Guid.NewGuid(),
+            "local-abba-0-video",
+            "ABBA 0 (Official Video)",
+            "ABBA",
+            VectorOf(1, 0.001f),
+            now,
+            energy: 8);
+
+        await db.SaveChangesAsync();
+
+        var result = await CreateSearch(db).SearchAsync(
+            user,
+            Plan(artist: "abba", minEnergy: 7),
+            VectorOf(1, 0).ToArray(),
+            10,
+            CancellationToken.None);
+
+        Assert.Equal(4, result.Candidates.Count);
+        Assert.All(result.Candidates, candidate => Assert.Equal("ABBA", candidate.Artist));
+    }
+
+    [Fact]
     public async Task SearchAsync_DistinguishesAnUnindexedLibraryFromAnEmptyFilterResult()
     {
         await ResetAsync();

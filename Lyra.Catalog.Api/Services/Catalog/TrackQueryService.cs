@@ -61,4 +61,13 @@ public sealed class TrackQueryService(
         Guid userId, Guid trackId, CancellationToken ct) =>
         await repository.GetLyricsAsync(userId, trackId, ct)
         ?? throw new NotFoundException(_strings.Errors.TrackNotFound);
+
+    public async Task<TrackLyricsResponse> GetLyricsByLocalTrackIdAsync(
+        Guid userId, string localTrackId, CancellationToken ct) =>
+        await repository.GetLyricsByLocalTrackIdAsync(userId, localTrackId, ct)
+        ?? throw new NotFoundException(_strings.Errors.TrackNotFound);
+
+    public Task<IReadOnlyList<EnrichmentStatusResponse>> GetEnrichmentStatusAsync(
+        Guid userId, IReadOnlyCollection<string> localTrackIds, CancellationToken ct) =>
+        repository.GetEnrichmentStatusAsync(userId, localTrackIds, ct);
 }
