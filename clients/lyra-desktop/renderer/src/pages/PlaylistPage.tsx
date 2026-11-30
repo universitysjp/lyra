@@ -11,8 +11,15 @@ import useTrack from '../hooks/useTrack';
 
 import { describeError, isAbortError } from '../api/errors';
 import { playlistToTracks, totalSeconds } from '../api/mappers';
+import {
+  deleteSavedPlaylist,
+  loadSavedPlaylists,
+  saveGeneratedPlaylist,
+  savedPlaylistToDto,
+} from '../utils/savedPlaylists';
 
 import type { PlaylistDto } from '../types/lyra';
+import type { SavedPlaylist } from '../utils/savedPlaylists';
 
 const LIMITS = [10, 20, 30, 50] as const;
 
@@ -25,6 +32,8 @@ const PlaylistPage: React.FC = () => {
   const [prompt, setPrompt] = useState<string>('');
   const [limit, setLimit] = useState<number>(20);
   const [result, setResult] = useState<PlaylistDto | null>(null);
+  const [saved, setSaved] = useState<SavedPlaylist[]>(() => loadSavedPlaylists());
+  const [savedId, setSavedId] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef<AbortController | null>(null);
@@ -40,8 +49,10 @@ const PlaylistPage: React.FC = () => {
 
   const minutes = Math.round(totalSeconds(playlistTracks) / 60);
   const durationLabel = minutes === 0 ? 'under a minute' : `${minutes} min`;
-  const isPlaying =
-    currentState === 'playing' && playlistTracks.some((track) => track.id === currentTrack?.id);
+  const currentInPlaylist = Boolean(
+    currentTrack && playlistTracks.some((track) => track.id === currentTrack.id),
+  );
+  const isPlaying = currentState === 'playing' && currentInPlaylist;
 
   const generate = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
@@ -66,6 +77,7 @@ const PlaylistPage: React.FC = () => {
 
       if (!controller.signal.aborted) {
         setResult(playlist);
+        setSavedId(null);
       }
     } catch (caught: unknown) {
       if (!controller.signal.aborted && !isAbortError(caught)) {
@@ -87,7 +99,8 @@ const PlaylistPage: React.FC = () => {
       return;
     }
 
-    if (isPlaying && currentTrack) {
+    // Resume or pause the track that is already playing instead of restarting at the top.
+    if (currentInPlaylist && currentTrack) {
       toggleTrack(currentTrack, playlistTracks);
       return;
     }
@@ -96,6 +109,32 @@ const PlaylistPage: React.FC = () => {
 
     if (first) {
       playTrack(first, playlistTracks);
+    }
+  };
+
+  const saveCurrent = (): void => {
+    if (!result || savedId) {
+      return;
+    }
+
+    const stored = saveGeneratedPlaylist(result);
+
+    setSaved(loadSavedPlaylists());
+    setSavedId(stored.id);
+  };
+
+  const openSaved = (playlist: SavedPlaylist): void => {
+    setResult(savedPlaylistToDto(playlist));
+    setSavedId(playlist.id);
+    setError(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const removeSaved = (id: string): void => {
+    setSaved(deleteSavedPlaylist(id));
+
+    if (savedId === id) {
+      setSavedId(null);
     }
   };
 
@@ -173,6 +212,62 @@ const PlaylistPage: React.FC = () => {
         </div>
       </section>
 
+      {saved.length > 0 && (
+        <section className='saved-playlists' aria-label='Saved playlists'>
+          <header className='saved-playlists-head'>
+            <h2>Saved playlists</h2>
+            <span className='muted small'>
+              {saved.length} {saved.length === 1 ? 'playlist' : 'playlists'}
+            </span>
+          </header>
+
+          <div className='saved-grid'>
+            {saved.map((playlist) => {
+              const minutes = Math.round(
+                playlist.tracks.reduce((total, track) => total + track.durationSeconds, 0) / 60,
+              );
+
+              return (
+                <article className='saved-card' key={playlist.id}>
+                  <button
+                    type='button'
+                    className='saved-open'
+                    onClick={() => openSaved(playlist)}
+                    title={`Open ${playlist.title}`}
+                  >
+                    <Artwork
+                      className='saved-cover'
+                      seed={`${playlist.title}::saved`}
+                      initials={playlist.title}
+                      alt={`${playlist.title} artwork`}
+                    />
+                    <span className='saved-info'>
+                      <strong>{playlist.title}</strong>
+                      <span>
+                        {playlist.tracks.length} {playlist.tracks.length === 1 ? 'track' : 'tracks'}{' '}
+                        · {minutes} min
+                      </span>
+                    </span>
+                  </button>
+
+                  <button
+                    type='button'
+                    className='icon-btn'
+                    onClick={() => removeSaved(playlist.id)}
+                    title={`Delete ${playlist.title}`}
+                    aria-label={`Delete ${playlist.title}`}
+                  >
+                    <span className='material-symbols-outlined' aria-hidden='true'>
+                      delete
+                    </span>
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <Banner message={error} onDismiss={() => setError(null)} />
       <MissingMediaNotice />
 
@@ -229,6 +324,7 @@ const PlaylistPage: React.FC = () => {
                   className='btn btn-primary'
                   onClick={play}
                   disabled={playlistTracks.length === 0}
+                  title={isPlaying ? 'Pause playlist' : 'Play all tracks in order'}
                 >
                   <span className='material-symbols-outlined' aria-hidden='true'>
                     {isPlaying ? 'pause' : 'play_arrow'}
@@ -238,8 +334,21 @@ const PlaylistPage: React.FC = () => {
                 <button
                   type='button'
                   className='btn btn-ghost'
+                  onClick={saveCurrent}
+                  disabled={Boolean(savedId)}
+                  title={savedId ? 'This playlist is saved' : 'Save this playlist on this device'}
+                >
+                  <span className='material-symbols-outlined' aria-hidden='true'>
+                    {savedId ? 'bookmark_added' : 'bookmark_add'}
+                  </span>
+                  {savedId ? 'Saved' : 'Save'}
+                </button>
+                <button
+                  type='button'
+                  className='btn btn-ghost'
                   onClick={() => {
                     setResult(null);
+                    setSavedId(null);
                     setError(null);
                     setPrompt('');
                   }}

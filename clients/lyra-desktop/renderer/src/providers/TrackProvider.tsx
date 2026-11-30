@@ -3,7 +3,9 @@ import type { ReactNode } from 'react';
 
 import TrackContext from '../contexts/TrackContext';
 import type { ITrackContext } from '../contexts/TrackContext';
+import { youtubeBridge, youtubeVideoId } from '../integrations/youtube';
 import { hydrateLocalAudio } from '../utils/localAudioStore';
+import { beginStream, finishStream } from '../utils/streamingState';
 
 import type { ITrack } from '../types/types';
 
@@ -28,6 +30,8 @@ const TrackProvider: React.FC<IProps> = ({ children }) => {
   const [missingMedia, setMissingMedia] = useState<ITrack | null>(null);
   const [queue, setQueue] = useState<ITrack[]>([]);
   const [currentTrack, setCurrentTrack] = useState<ITrack | null>(null);
+  // Bumped for every play request so a slower stream resolve cannot replace a newer choice.
+  const requestRef = useRef(0);
 
   const index = currentTrack ? queue.findIndex((item) => item.id === currentTrack.id) : -1;
   const prevTrack = index > 0 ? queue[index - 1] : null;
@@ -38,20 +42,93 @@ const TrackProvider: React.FC<IProps> = ({ children }) => {
     void hydrateLocalAudio();
   }, []);
 
-  /** Starts a track; without a local file Lyra has nothing to decode. */
-  const playTrack = useCallback((track: ITrack, items: ITrack[]): void => {
-    if (!track.mediaurl) {
-      setMissingMedia(track);
+  /** Warms the following streamed track so Next and auto-advance start immediately. */
+  const prefetchNext = useCallback((items: ITrack[], track: ITrack): void => {
+    const at = items.findIndex((item) => item.id === track.id);
+    const next = at >= 0 ? items[at + 1] : undefined;
+    const videoId = next ? youtubeVideoId(next.localTrackId) : null;
 
-      return;
+    if (videoId) {
+      void youtubeBridge()?.prefetchAudio(videoId);
     }
-
-    setMissingMedia(null);
-    setQueue(items);
-    setCurrentTrack(track);
-    setTrackDuration(track.durationSeconds);
-    setCurrentProgress(0);
   }, []);
+
+  /** Commits a playable track to the player and keeps the resolved URL in the queue. */
+  const applyPlayback = useCallback(
+    (track: ITrack, items: ITrack[], request: number): void => {
+      if (request !== requestRef.current) {
+        return;
+      }
+
+      setMissingMedia(null);
+      setQueue(items);
+      setCurrentTrack(track);
+      setTrackDuration(track.durationSeconds);
+      setCurrentProgress(0);
+      prefetchNext(items, track);
+    },
+    [prefetchNext],
+  );
+
+  /**
+   * Starts a track. Local files play directly; `youtube:` tracks resolve a stream on the device
+   * first. A local track with no attached file still opens the missing-media prompt.
+   */
+  const startTrack = useCallback(
+    async (track: ITrack, items: ITrack[]): Promise<void> => {
+      const request = ++requestRef.current;
+
+      if (track.mediaurl) {
+        applyPlayback(track, items, request);
+        return;
+      }
+
+      const videoId = youtubeVideoId(track.localTrackId);
+      const bridge = youtubeBridge();
+
+      if (!videoId || !bridge) {
+        if (request === requestRef.current) {
+          setMissingMedia(track);
+        }
+
+        return;
+      }
+
+      beginStream(videoId, track.name);
+
+      try {
+        const url = await bridge.resolveAudio(videoId);
+
+        if (request !== requestRef.current) {
+          return;
+        }
+
+        if (!url) {
+          finishStream('This track could not be streamed. Try another result.', videoId);
+          return;
+        }
+
+        finishStream(undefined, videoId);
+
+        const resolved = { ...track, mediaurl: url };
+        const resolvedItems = items.map((item) => (item.id === track.id ? resolved : item));
+
+        applyPlayback(resolved, resolvedItems, request);
+      } catch {
+        if (request === requestRef.current) {
+          finishStream('This track could not be streamed. Try another result.', videoId);
+        }
+      }
+    },
+    [applyPlayback],
+  );
+
+  const playTrack = useCallback(
+    (track: ITrack, items: ITrack[]): void => {
+      void startTrack(track, items);
+    },
+    [startTrack],
+  );
 
   /** jsdom and older browsers may return undefined from play(); never let it throw. */
   const attemptPlay = (audio: HTMLAudioElement): void => {

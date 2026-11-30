@@ -1,5 +1,6 @@
 namespace Lyra.PlaylistRag.Api.Services.Playlists;
 
+using System.Text.RegularExpressions;
 using Lyra.PlaylistRag.Api.Configuration;
 using Lyra.PlaylistRag.Api.Data;
 using Lyra.PlaylistRag.Api.Models.Playlists;
@@ -19,6 +20,9 @@ public sealed class PgvectorPlaylistCandidateSearch(
     ITrackEmbeddingGenerator embeddingGenerator,
     IOptions<PlaylistOptions>? options = null) : IPlaylistCandidateSearch
 {
+    private static readonly Regex TitleQualifier =
+        new(@"\s*[\(\[].*?[\)\]]", RegexOptions.Compiled);
+
     private readonly PlaylistOptions _options = options?.Value ?? new PlaylistOptions();
 
     public async Task<PlaylistCandidateSearchResult> SearchAsync(
@@ -140,10 +144,25 @@ public sealed class PgvectorPlaylistCandidateSearch(
 
         var candidates = new List<PlaylistCandidate>();
         var perArtist = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        var perArtistLimit = string.IsNullOrWhiteSpace(plan.Artist)
+            ? _options.MaxCandidatesPerArtist
+            : _options.MaxCandidatePool;
+
+
+        var explicitArtistTitles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var dedupeExplicitArtist = !string.IsNullOrWhiteSpace(plan.Artist);
+
         foreach (var row in rows)
         {
             perArtist.TryGetValue(row.Artist, out var artistCount);
-            if (artistCount >= _options.MaxCandidatesPerArtist)
+            if (artistCount >= perArtistLimit)
+            {
+                continue;
+            }
+
+            if (dedupeExplicitArtist
+                && !explicitArtistTitles.Add(NormalizeTitle(row.Artist, row.Title)))
             {
                 continue;
             }
@@ -170,6 +189,16 @@ public sealed class PgvectorPlaylistCandidateSearch(
         }
 
         return new PlaylistCandidateSearchResult(candidates, HasIndexedTracks: true);
+    }
+
+    private static string NormalizeTitle(string artist, string title)
+    {
+        var normalizedTitle = TitleQualifier
+            .Replace(title, string.Empty)
+            .Trim()
+            .ToLowerInvariant();
+
+        return $"{artist.Trim().ToLowerInvariant()}|{normalizedTitle}";
     }
 
     private static int DescriptorMatchCount(

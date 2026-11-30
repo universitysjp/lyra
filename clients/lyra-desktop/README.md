@@ -58,7 +58,9 @@ The Import tab has two modes: **Local files** and **YouTube Music**. In YouTube 
 
 - search as you type, with explicit loading and error states,
 - switch between songs and playlists,
-- mark results and import one, several, or a whole playlist,
+- mark individual results with the per-row checkbox, or use select-all,
+- use the “Import selected (N)” button in the toolbar above the results; selected songs are sent as
+  one metadata batch,
 - play a result on this device (`yt-dlp`, with the YouTube embed fallback),
 - import metadata and YTM lyrics through the normal catalog batch endpoint.
 
@@ -88,6 +90,32 @@ shown as plain lines rather than disappearing.
 The backend never streams YouTube audio. `youtube-dl-exec` supplies the `yt-dlp` binary; set
 `LYRA_YTDLP_PATH` to override it and `LYRA_PYTHON` to choose the Python executable used by the
 warm worker (defaults to `python3`, or `python` on Windows).
+
+## Playlists and the player bar
+
+A generated playlist’s **Play** button streams the first `youtube:` track, and Next, Previous and
+auto-advance resolve the following stream on demand. The resolved URL is stored in the in-memory
+queue and the next track is prefetched, so a playlist keeps playing without the “streamed from
+YouTube Music” prompt.
+
+The bottom bar keeps its seek and volume controls visible at narrow window widths. The chevron
+collapses it to a mini now-playing pill; clicking the pill reopens it. The hidden state is stored
+in `localStorage`. The Electron window is sized to the primary display work area, so the fixed
+player is never pushed below the screen on short displays.
+
+Generated playlists can be saved on this device from the result header. The saved list shows each
+playlist’s track count and duration, and supports reopening and deleting. Saved playlists live in
+`localStorage` under `lyra.playlists.saved`; they are not uploaded.
+
+The local import preview uses fixed table columns; long filenames truncate with an ellipsis and
+show the full title on hover instead of overlapping the artist column.
+
+## Enrichment notifications
+
+After a batch import the renderer subscribes to `GET /api/catalog/enrichment/stream` and shows an
+“Enriching your library” toast with live progress, then an “Enrichment complete” toast. The stream
+is SSE; a one-shot `POST /api/catalog/tracks/enrichment-status` reconciliation runs after an import
+or reconnect so tracks that finished before the connection opened are still counted.
 
 ## Licensing
 

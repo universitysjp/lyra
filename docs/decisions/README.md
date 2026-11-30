@@ -35,3 +35,4 @@ Bug fixes, refactors inside one service, and documentation-only changes do not n
 | [0004](ADR-0004-implement-rag-playlist-generation.md) | Implement RAG playlist generation in `Lyra.PlaylistRag.Api` | Proposed | 2026-11-25 |
 | [0005](ADR-0005-youtube-music-metadata-resolver.md) | Use YouTube Music only as an optional metadata resolver | Accepted | 2026-11-29 |
 | [0006](ADR-0006-youtube-music-playback-in-desktop-client.md) | YouTube Music playback lives in the desktop client | Accepted | 2026-11-30 |
+| [0007](ADR-0007-enrichment-sse-in-process.md) | Enrichment completion notifications use an in-process SSE hub | Proposed | 2026-11-30 |

@@ -53,6 +53,8 @@ No service-specific logic lives here — only contracts.
 - `GET /api/catalog/tracks/search?q=`: fuzzy title/artist search using PostgreSQL `pg_trgm` `similarity(...)`, ordered by score and always joined through `user_tracks`.
 - `GET /api/catalog/tracks/{trackId}/lyrics`: returns `IsEnriched`, `PlainLyrics`, and `SyncedLyrics` for one track the caller owns. A track owned by another user returns `404`.
 - `GET /api/catalog/tracks/lyrics?localTrackId=...`: the same response looked up by the caller's `localTrackId`, which also covers streamed `youtube:<videoId>` and RAG playlist rows that do not carry the catalog GUID.
+- `POST /api/catalog/tracks/enrichment-status`: returns `IsEnriched` for up to 500 owned local track ids. The desktop client uses it once after an import or SSE reconnect to reconcile tracks that finished before the stream was listening.
+- `GET /api/catalog/enrichment/stream`: authenticated SSE (`text/event-stream`) for the signed-in user. Emits `track.enriched` events with `trackId` and `localTrackId`, plus a 15-second heartbeat comment. The in-process hub is fed by `TrackEnrichmentService` after an enriched track is committed and caches are invalidated.
 - `TrackResponse` exposes `HasLyrics` / `HasSyncedLyrics` flags so list pages stay small while the player can fetch lyrics lazily.
 - Redis cache-aside:
   - Library pages are keyed `catalog:tracks:{userId}:v{version}:p{page}:s{pageSize}`.
@@ -97,6 +99,7 @@ No service-specific logic lives here — only contracts.
 ### 2.6 `Lyra.PlaylistRag.Api` (ASP.NET Core Web API)
 
 - Consumes `SongImportedEvent` to build the per-user `(UserId, TrackId) → LocalTrackId` ownership map. Ownership never comes from `SongEnrichedEvent`, whose `UserId` only identifies the user who triggered enrichment.
+- Owns its own `vector_db.user_tracks`, a local projection of the same ownership links as `catalog_db.user_tracks`. It is populated from `SongImportedEvent` and also carries title/artist/album/duration so playlist responses need no cross-database lookup. The two tables are intentionally separate database-per-service copies; the event stream is the sync mechanism, never a shared table or schema.
 - Consumes `SongEnrichedEvent`:
   - Uses the event's `ResolvedMetadata` (LRCLIB title/artist/album/duration/instrumental) as the canonical track shape for embedding summaries and later playlist filters, while keeping the user's `LocalTrackId` for playback.
   - Generates one deployment-wide embedding per global track using OpenCode Go `text-embedding-3-small` (1536 dimensions); user BYOK connections are reserved for prompt rewriting and playlist selection.
@@ -105,7 +108,7 @@ No service-specific logic lives here — only contracts.
   1. Resolves the caller's encrypted AI connection over Identity's private gRPC service. Missing connection returns `409`.
   2. Rewrites the natural-language prompt into a validated query plan (semantic query, moods, themes, energy range, optional artist/title, playlist title/description) using structured JSON output.
   3. Embeds the semantic query with the deployment-wide embedding model.
-  4. Executes a `pgvector` cosine search joined through `user_tracks`, so results are strictly scoped to the authenticated `UserId`; applies energy and explicit artist/title as hard filters, uses moods/themes as soft ranking signals over free-text enrichment, caps repeat artists, and keeps a bounded candidate set.
+  4. Executes a `pgvector` cosine search joined through `user_tracks`, so results are strictly scoped to the authenticated `UserId`; applies energy and explicit artist/title as hard filters, uses moods/themes as soft ranking signals over free-text enrichment, and keeps a bounded candidate set. The per-artist diversity cap applies to general prompts only: when the plan names an artist, all matching owned tracks are eligible and duplicate official/lyric/live title variants are collapsed to the closest version.
   5. Sends one-based candidate indices (not GUIDs) to the user's chat model, then validates count, range, uniqueness and reasons. Invalid output returns `502`; there is no fallback playlist.
   6. Maps selected candidates back to the user's own `LocalTrackId`s.
 - Distinguishes an unindexed library (`409`) from a valid query whose filters matched nothing (`200` with an empty track list). Transient AI/Identity failures return `503`; other provider rejections return `502`.
@@ -119,6 +122,10 @@ No service-specific logic lives here — only contracts.
 - Electron's main process serves the built renderer, proxies `/api` to the Lyra gateway, and exposes a preload bridge for YouTube Music search/lyrics and on-device audio resolution.
 - The Import tab offers local files and YouTube Music. YTM imports use the normal catalog batch endpoint with `source=youtube-music`, `externalId`, and optional plain/synced lyrics; the worker uses those lyrics and runs the same AI/embedding pipeline. YTM tracks use `localTrackId = youtube:<videoId>` so library/RAG playback can stream them on the device.
 - Playback resolution uses a long-lived Python worker (`src/main/yt_dlp_worker.py`) that imports `yt_dlp` once and answers URL requests over stdin/stdout, removing per-track Python/extractor startup. The worker prefers the Android player client and falls back to the bundled `youtube-dl-exec` CLI. Resolved URLs are cached for ten minutes, rows are prefetched on hover, and the first streamed library row is warmed after load.
+- The playback engine resolves `youtube:` tracks itself, so a generated playlist's Play button, Next/Previous, and auto-advance all resolve the next stream instead of showing a local-file prompt. The resolved URL is written back into the in-memory queue and the following track is prefetched.
+- The bottom player fits its controls at narrow widths and can be collapsed to a mini now-playing pill; the choice is stored in `localStorage` and page padding/lyrics offsets follow it. The Electron window is sized to the display work area so the fixed bar stays on-screen on short displays.
+- Generated playlists can be saved on this device from the result header. Saved playlists are client-side only (`localStorage`, `lyra.playlists.saved`), show their track count and duration, and can be reopened or deleted; there is no backend playlist persistence yet.
+- After an import the desktop client opens the Catalog SSE stream and shows a live “Enriching your library” toast, then a completion toast. A one-shot status reconciliation covers events that finished before the stream connected or while it was reconnecting.
 - Lyrics are fetched through the catalog by `localTrackId`; streamed tracks fall back to the on-device YTM client when the catalog has no lyrics or the request fails, so unimported previews still show lyrics. YTM lyrics with missing cue times are stored as plain text, and legacy `[NaN:00NaN]` rows render as plain lines.
 - No YouTube stream is proxied through Lyra and no YouTube cookies or PO tokens are stored by the backend.
 - The backend still owns import, enrichment, YTM lyrics storage and RAG.

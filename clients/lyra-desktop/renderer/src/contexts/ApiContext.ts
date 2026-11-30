@@ -25,6 +25,7 @@ export const ApiContext = createContext<IApiContext>({
     clearSession: unavailable,
     refresh: unavailable,
     request: unavailable,
+    stream: unavailable,
   },
   auth: { login: unavailable, register: unavailable, me: unavailable, logout: unavailable },
   catalog: {
@@ -33,6 +34,8 @@ export const ApiContext = createContext<IApiContext>({
     importTracks: unavailable,
     getTrackLyrics: unavailable,
     getTrackLyricsByLocalId: unavailable,
+    getEnrichmentStatus: unavailable,
+    getEnrichmentStream: unavailable,
   },
   aiConnections: { get: unavailable, save: unavailable, remove: unavailable },
   playlists: { generate: unavailable },

@@ -8,6 +8,7 @@ using Lyra.Catalog.Api.Models;
 using Lyra.Catalog.Api.Repositories;
 using Lyra.Catalog.Api.Services.Caching;
 using Lyra.Catalog.Api.Services.Catalog;
+using Lyra.Catalog.Api.Services.Notifications;
 using Lyra.Contracts.Events;
 using Lyra.Contracts.Music;
 using Microsoft.EntityFrameworkCore;
@@ -61,6 +62,21 @@ public class TrackEnrichmentServiceTests : IClassFixture<PostgresTestFixture>
             Assert.NotNull(version);
             Assert.NotEqual("old", version);
         }
+    }
+
+    [Fact]
+    public async Task ApplyAsync_PublishesOneEnrichmentEventPerLinkedUser()
+    {
+        var (db, trackId, users) = await CreateLibraryAsync(2);
+        await using var _ = db;
+        var hub = new RecordingEnrichmentHub();
+        var service = CreateService(db, new LibraryCache(CreateCache()), hub);
+
+        await service.ApplyAsync(Event(trackId, users[0], 4), CancellationToken.None);
+
+        Assert.Equal(2, hub.Events.Count);
+        Assert.Contains(hub.Events, item => item.UserId == users[0] && item.Event.LocalTrackId == "local-0");
+        Assert.Contains(hub.Events, item => item.UserId == users[1] && item.Event.LocalTrackId == "local-1");
     }
 
     [Fact]
@@ -174,7 +190,8 @@ public class TrackEnrichmentServiceTests : IClassFixture<PostgresTestFixture>
 
     private static TrackEnrichmentService CreateService(
         CatalogDbContext db,
-        ILibraryCache cache) =>
+        ILibraryCache cache,
+        IEnrichmentEventHub? enrichmentHub = null) =>
         new(
             new TrackRepository(db),
             cache,
@@ -184,7 +201,19 @@ public class TrackEnrichmentServiceTests : IClassFixture<PostgresTestFixture>
                 {
                     TrackNotFound = "Track missing."
                 }
-            }));
+            }),
+            enrichmentHub);
+
+    private sealed class RecordingEnrichmentHub : IEnrichmentEventHub
+    {
+        public List<(Guid UserId, EnrichmentEvent Event)> Events { get; } = [];
+
+        public EnrichmentSubscription Subscribe(Guid userId) =>
+            throw new NotSupportedException();
+
+        public void Publish(Guid userId, EnrichmentEvent enrichmentEvent) =>
+            Events.Add((userId, enrichmentEvent));
+    }
 
     private static SongEnrichedEvent Event(Guid trackId, Guid userId, int energy) =>
         new(

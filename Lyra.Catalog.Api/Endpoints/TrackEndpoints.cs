@@ -98,6 +98,32 @@ public static class TrackEndpoints
         .Produces(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status404NotFound);
 
+        group.MapPost("/enrichment-status", async Task<Ok<IReadOnlyList<EnrichmentStatusResponse>>> (
+            EnrichmentStatusRequest request,
+            ClaimsPrincipal principal,
+            ITrackQueryService queryService,
+            CancellationToken ct) =>
+        {
+            var localTrackIds = (request.LocalTrackIds ?? [])
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct(StringComparer.Ordinal)
+                .Take(500)
+                .ToArray();
+
+            if (localTrackIds.Length == 0)
+            {
+                return TypedResults.Ok<IReadOnlyList<EnrichmentStatusResponse>>([]);
+            }
+
+            var statuses = await queryService.GetEnrichmentStatusAsync(
+                principal.GetUserId(), localTrackIds, ct);
+            return TypedResults.Ok(statuses);
+        })
+        .WithName("GetEnrichmentStatus")
+        .WithSummary("Check enrichment completion for a set of owned local track ids")
+        .Produces<IReadOnlyList<EnrichmentStatusResponse>>(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status401Unauthorized);
+
         return app;
     }
 }

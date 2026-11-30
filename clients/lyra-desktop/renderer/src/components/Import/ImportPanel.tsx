@@ -110,7 +110,7 @@ const ImportPanel: React.FC = () => {
       <Banner message={error} />
 
       {pending.length > 0 && (
-        <table className='preview'>
+        <table className='preview import-preview'>
           <thead>
             <tr>
               <th scope='col'>Title</th>
@@ -125,9 +125,9 @@ const ImportPanel: React.FC = () => {
           <tbody>
             {pending.map((track) => (
               <tr key={track.localTrackId}>
-                <td>{track.title}</td>
-                <td>{track.artist}</td>
-                <td>{track.album ?? 'Single'}</td>
+                <td title={track.title}>{track.title}</td>
+                <td title={track.artist}>{track.artist}</td>
+                <td title={track.album ?? 'Single'}>{track.album ?? 'Single'}</td>
                 <td>{formatDuration(track.durationSeconds)}</td>
                 <td>
                   <button

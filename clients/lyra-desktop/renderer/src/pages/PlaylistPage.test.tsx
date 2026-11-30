@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { beforeEach, describe, expect, it } from 'vite-plus/test';
 
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -7,6 +7,10 @@ import { loginSession, renderApp } from '../test/render';
 import { DEMO_EMAIL, DEMO_PASSWORD, createFakeBackend, seedTracks } from '../test/fakeBackend';
 
 describe('PlaylistPage', () => {
+  beforeEach(() => {
+    localStorage.removeItem('lyra.playlists.saved');
+  });
+
   it('turns a prompt into a playable playlist from the local library', async () => {
     const backend = createFakeBackend({ tracks: seedTracks });
     const session = await loginSession(backend, DEMO_EMAIL, DEMO_PASSWORD);
@@ -28,6 +32,28 @@ describe('PlaylistPage', () => {
     expect(screen.getAllByText(/Fits “Late night drive”/)).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Play' })).toBeEnabled();
     expect(backend.playlistRequests).toEqual([{ prompt: 'Late night drive', limit: 20 }]);
+  });
+
+  it('saves a generated playlist on this device and shows its track count', async () => {
+    const backend = createFakeBackend({ tracks: seedTracks });
+    const session = await loginSession(backend, DEMO_EMAIL, DEMO_PASSWORD);
+    backend.seedAiConnection();
+
+    renderApp({ route: '/playlists', backend, session });
+
+    await userEvent.type(
+      await screen.findByRole('textbox', { name: 'What do you want to hear?' }),
+      'Late night drive',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Build playlist' }));
+
+    expect(await screen.findByRole('heading', { name: 'Late night drive' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('button', { name: 'Saved' })).toBeDisabled();
+    expect(screen.getByText('Saved playlists')).toBeInTheDocument();
+    expect(screen.getAllByText(/2 tracks/).length).toBeGreaterThan(0);
   });
 
   it('offers prompt ideas that fill the request field', async () => {

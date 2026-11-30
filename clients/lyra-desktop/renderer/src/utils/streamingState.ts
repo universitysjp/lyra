@@ -16,7 +16,15 @@ export const beginStream = (videoId: string, title: string): void => {
   emit();
 };
 
-export const finishStream = (error?: string): void => {
+/**
+ * Clears the streaming state. When `videoId` is passed, a late result for an older track
+ * cannot clear the notice for a newer one.
+ */
+export const finishStream = (error?: string, videoId?: string): void => {
+  if (videoId && current?.videoId !== videoId) {
+    return;
+  }
+
   current = error ? { ...(current ?? { videoId: '', title: '' }), error } : null;
   emit();
 };

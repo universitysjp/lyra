@@ -1,4 +1,4 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, screen } = require('electron');
 const path = require('node:path');
 const { registerYoutubeIpc } = require('./youtube.cjs');
 const { createAppServer } = require('./server.cjs');
@@ -6,11 +6,19 @@ const { createAppServer } = require('./server.cjs');
 let appServer;
 
 async function createWindow() {
+  // Fit inside the display work area. A fixed 1440x920 window on a 1366x768 screen
+  // extends below the taskbar, which clips the fixed player bar at the bottom.
+  const { workArea } = screen.getPrimaryDisplay();
+  const width = Math.min(1440, workArea.width);
+  const height = Math.min(920, workArea.height);
+
   const window = new BrowserWindow({
-    width: 1440,
-    height: 920,
-    minWidth: 1100,
-    minHeight: 720,
+    x: workArea.x,
+    y: workArea.y,
+    width,
+    height,
+    minWidth: Math.min(1100, workArea.width),
+    minHeight: Math.min(720, workArea.height),
     title: 'Lyra',
     backgroundColor: '#0b0d10',
     webPreferences: {

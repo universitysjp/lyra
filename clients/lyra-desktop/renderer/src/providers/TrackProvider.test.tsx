@@ -1,11 +1,12 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import Player from '../components/Player/Player';
 import useTrack from '../hooks/useTrack';
 import { renderWithProviders } from '../test/render';
+import { dismissStream } from '../utils/streamingState';
 
 import type { ITrack } from '../types/types';
 
@@ -29,8 +30,16 @@ const track = (overrides: Partial<ITrack> = {}): ITrack => ({
 
 /** Surfaces playback state as text so the provider can be asserted without audio. */
 const Probe: React.FC<{ items: ITrack[] }> = ({ items }) => {
-  const { currentTrack, missingMedia, prevTrack, nextTrack, queue, playTrack, clearMissingMedia } =
-    useTrack();
+  const {
+    currentTrack,
+    missingMedia,
+    prevTrack,
+    nextTrack,
+    queue,
+    playTrack,
+    playNext,
+    clearMissingMedia,
+  } = useTrack();
 
   return (
     <div>
@@ -44,6 +53,9 @@ const Probe: React.FC<{ items: ITrack[] }> = ({ items }) => {
       <button type='button' onClick={() => playTrack(items[1], items)}>
         second
       </button>
+      <button type='button' onClick={playNext}>
+        next
+      </button>
       <button type='button' onClick={() => playTrack(track(), [])}>
         gap
       </button>
@@ -55,6 +67,13 @@ const Probe: React.FC<{ items: ITrack[] }> = ({ items }) => {
 };
 
 describe('TrackProvider', () => {
+  afterEach(() => {
+    dismissStream();
+    delete window.lyraDesktop;
+    globalThis.localStorage?.removeItem('lyra.player.hidden');
+    document.body.classList.remove('player-hidden');
+  });
+
   const items = [
     track({ mediaurl: 'blob:first' }),
     track({ id: 'track-2', no: 2, name: 'Sultans of Swing', mediaurl: 'blob:second' }),
@@ -93,6 +112,41 @@ describe('TrackProvider', () => {
     expect(screen.getByTestId('neighbours')).toHaveTextContent('-|Sultans of Swing');
   });
 
+  it('streams a youtube playlist and advances without asking for a file', async () => {
+    const resolveAudio = vi.fn(async (videoId: string) => `https://audio.test/${videoId}`);
+
+    window.lyraDesktop = {
+      youtube: {
+        search: async () => [],
+        searchPlaylists: async () => [],
+        playlistVideos: async () => [],
+        resolveAudio,
+        prefetchAudio: async () => true,
+        lyrics: async () => ({ plain: null, timed: null }),
+        embedUrl: (videoId: string) => `https://www.youtube.com/embed/${videoId}`,
+      },
+    };
+
+    const streamed = [
+      track({ id: 'yt-1', localTrackId: 'youtube:AAAAAAAAAAA', name: 'Stream one' }),
+      track({ id: 'yt-2', localTrackId: 'youtube:BBBBBBBBBBB', name: 'Stream two' }),
+    ];
+
+    renderWithProviders(<Probe items={streamed} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'first' }));
+
+    await waitFor(() => expect(screen.getByTestId('current')).toHaveTextContent('Stream one'));
+    expect(resolveAudio).toHaveBeenCalledWith('AAAAAAAAAAA');
+    expect(screen.getByTestId('missing')).toHaveTextContent('none');
+
+    await userEvent.click(screen.getByRole('button', { name: 'next' }));
+
+    await waitFor(() => expect(screen.getByTestId('current')).toHaveTextContent('Stream two'));
+    expect(resolveAudio).toHaveBeenCalledWith('BBBBBBBBBBB');
+    expect(screen.getByTestId('missing')).toHaveTextContent('none');
+  });
+
   it('renders the player bar only when a track is selected', async () => {
     renderWithProviders(
       <>
@@ -107,5 +161,27 @@ describe('TrackProvider', () => {
 
     expect(document.querySelector('.player')).not.toBeNull();
     expect(screen.getByTestId('current')).toHaveTextContent('Bohemian Rhapsody');
+  });
+
+  it('hides the player bar and reopens it from the mini control', async () => {
+    renderWithProviders(
+      <>
+        <Player />
+        <Probe items={items} />
+      </>,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'first' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Hide player' }));
+
+    expect(document.querySelector('.player')).toBeNull();
+    expect(document.querySelector('.player-mini')).not.toBeNull();
+    expect(document.body.classList.contains('player-hidden')).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show player' }));
+
+    expect(document.querySelector('.player')).not.toBeNull();
+    expect(document.querySelector('.player-mini')).toBeNull();
+    expect(document.body.classList.contains('player-hidden')).toBe(false);
   });
 });

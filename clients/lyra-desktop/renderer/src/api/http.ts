@@ -60,6 +60,8 @@ export interface LyraClient {
   /** Rotates the refresh token; resolves null when the session is gone. */
   refresh(): Promise<Session | null>;
   request<T>(path: string, options?: RequestOptions): Promise<T>;
+  /** Opens an authenticated streaming response (for example an SSE endpoint). */
+  stream(path: string, options?: { signal?: AbortSignal }): Promise<Response>;
 }
 
 const readProblem = async (response: Response): Promise<ProblemDetails | null> => {
@@ -223,6 +225,40 @@ export const createLyraClient = (options: LyraClientOptions): LyraClient => {
     }
   };
 
+  const stream = async (
+    path: string,
+    streamOptions: { signal?: AbortSignal } = {},
+  ): Promise<Response> => {
+    const { signal } = streamOptions;
+
+    if (current && !hasUsableToken(current) && current.refreshToken) {
+      await refresh();
+    }
+
+    const execute = (): Promise<Response> =>
+      fetchImpl(`${baseUrl}${path}`, {
+        method: 'GET',
+        headers: { ...buildHeaders(current, { auth: true }), Accept: 'text/event-stream' },
+        signal,
+      });
+
+    let response = await execute();
+
+    if (response.status === 401 && current?.refreshToken) {
+      const rotated = await refresh();
+
+      if (rotated) {
+        response = await execute();
+      }
+    }
+
+    if (!response.ok) {
+      throw toError(response, await readProblem(response));
+    }
+
+    return response;
+  };
+
   return {
     session: () => current,
     saveSession: (session) => persist(session),
@@ -232,5 +268,6 @@ export const createLyraClient = (options: LyraClientOptions): LyraClient => {
     },
     refresh,
     request,
+    stream,
   };
 };

@@ -341,6 +341,37 @@ const YouTubeImportPanel: React.FC = () => {
         <p className='muted small'>Search a playlist, or import individual songs.</p>
       )}
 
+      {!loading && (songs.length > 0 || playlists.length > 0) && (
+        <div className='youtube-selection-bar'>
+          <label className='youtube-select-all'>
+            <input
+              type='checkbox'
+              checked={
+                mode === 'songs'
+                  ? selectedSongs.size === songs.length && songs.length > 0
+                  : selectedPlaylists.size === playlists.length && playlists.length > 0
+              }
+              onChange={mode === 'songs' ? selectAllSongs : selectAllPlaylists}
+            />
+            Select all {mode === 'songs' ? 'songs' : 'playlists'}
+          </label>
+
+          <span className='muted small'>{selectionCount} selected</span>
+
+          <button
+            type='button'
+            className='btn btn-primary'
+            disabled={selectionCount === 0 || busy}
+            onClick={() => void importSelected()}
+          >
+            <span className='material-symbols-outlined' aria-hidden='true'>
+              library_add
+            </span>
+            {busy ? 'Importing…' : `Import selected${selectionCount ? ` (${selectionCount})` : ''}`}
+          </button>
+        </div>
+      )}
+
       {!loading && mode === 'songs' && songs.length > 0 && (
         <table className='preview youtube-import-table'>
           <thead>
@@ -372,8 +403,8 @@ const YouTubeImportPanel: React.FC = () => {
                     onChange={() => toggleSong(song.videoId)}
                   />
                 </td>
-                <td>{song.title}</td>
-                <td>{song.artist}</td>
+                <td title={song.title}>{song.title}</td>
+                <td title={song.artist}>{song.artist}</td>
                 <td>{formatDuration(song.durationSeconds)}</td>
                 <td className='youtube-import-actions'>
                   <button

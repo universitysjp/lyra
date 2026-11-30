@@ -1,5 +1,6 @@
 import type { LyraClient } from './http';
 import type {
+  EnrichmentStatusDto,
   ImportTracksResponse,
   PagedResponse,
   TrackDto,
@@ -17,6 +18,12 @@ export interface CatalogApi {
   importTracks(tracks: TrackMetadataItem[], signal?: AbortSignal): Promise<ImportTracksResponse>;
   getTrackLyrics(trackId: string, signal?: AbortSignal): Promise<TrackLyricsDto>;
   getTrackLyricsByLocalId(localTrackId: string, signal?: AbortSignal): Promise<TrackLyricsDto>;
+  getEnrichmentStatus(
+    localTrackIds: string[],
+    signal?: AbortSignal,
+  ): Promise<EnrichmentStatusDto[]>;
+  /** Opens the Catalog SSE stream of live enrichment events. */
+  getEnrichmentStream(signal?: AbortSignal): Promise<Response>;
 }
 
 /** Lyra.Catalog.Api endpoints exposed through the gateway. */
@@ -52,5 +59,17 @@ export const createCatalogApi = (client: LyraClient): CatalogApi => ({
     const params = new URLSearchParams({ localTrackId });
 
     return client.request<TrackLyricsDto>(`/api/catalog/tracks/lyrics?${params}`, { signal });
+  },
+
+  getEnrichmentStatus(localTrackIds, signal) {
+    return client.request<EnrichmentStatusDto[]>('/api/catalog/tracks/enrichment-status', {
+      method: 'POST',
+      body: { localTrackIds },
+      signal,
+    });
+  },
+
+  getEnrichmentStream(signal) {
+    return client.stream('/api/catalog/enrichment/stream', { signal });
   },
 });

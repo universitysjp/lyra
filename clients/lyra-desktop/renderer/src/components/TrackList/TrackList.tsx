@@ -31,11 +31,8 @@ const TrackList: React.FC<IProps> = ({
   const stream = useStreamingState();
 
   const activate = (track: ITrack): void => {
-    if (track.localTrackId.startsWith('youtube:')) {
-      onAttach(track);
-      return;
-    }
-
+    // The playback engine resolves `youtube:` streams itself, so rows, Next and auto-advance
+    // all use the same path. `onAttach` remains for the explicit Stream / Link file button.
     toggleTrack(track, tracks);
   };
 

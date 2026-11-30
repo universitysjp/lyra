@@ -59,6 +59,12 @@ export interface TrackLyricsDto {
   syncedLyrics: string | null;
 }
 
+/** POST /api/catalog/tracks/enrichment-status. */
+export interface EnrichmentStatusDto {
+  localTrackId: string;
+  isEnriched: boolean;
+}
+
 /** POST /api/playlists/generate through the gateway. */
 export interface GeneratePlaylistRequest {
   prompt: string;

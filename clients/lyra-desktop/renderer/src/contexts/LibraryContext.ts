@@ -3,6 +3,15 @@ import { createContext } from 'react';
 import type { TrackMetadataItem } from '../types/lyra';
 import type { IAlbumGroup, ITrack } from '../types/types';
 
+/** Live status for the most recently imported batch. */
+export interface EnrichmentProgress {
+  total: number;
+  enriched: number;
+  active: boolean;
+  finishedAt: number | null;
+  timedOut?: boolean;
+}
+
 export interface ILibraryContext {
   /** Current backend page of the caller's library. */
   tracks: ITrack[];
@@ -15,6 +24,8 @@ export interface ILibraryContext {
   importing: boolean;
   error: string | null;
   lastImport: { submitted: number; imported: number; duplicates: number } | null;
+  /** Enrichment progress for the latest imported batch, or null when nothing is watching. */
+  enrichment: EnrichmentProgress | null;
   goToPage: (page: number) => void;
   reload: () => void;
   /** Loads the whole library once (max page size) so the album grid can group it. */
@@ -37,6 +48,7 @@ const LibraryContext = createContext<ILibraryContext>({
   importing: false,
   error: null,
   lastImport: null,
+  enrichment: null,
   goToPage: () => undefined,
   reload: () => undefined,
   loadAlbums: async () => [],

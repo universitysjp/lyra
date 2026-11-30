@@ -32,7 +32,7 @@ const useAttachAudio = () => {
           const url = await youtubeBridge()?.resolveAudio(videoId);
 
           if (!url) {
-            finishStream('This track could not be streamed. Try another result.');
+            finishStream('This track could not be streamed. Try another result.', videoId);
 
             return;
           }
@@ -46,7 +46,7 @@ const useAttachAudio = () => {
           };
 
           playTrack(started, items);
-          finishStream();
+          finishStream(undefined, videoId);
 
           // Warm the next streamed track so pressing Next feels instant.
           const next = items[items.findIndex((item) => item.id === track.id) + 1];
@@ -56,7 +56,7 @@ const useAttachAudio = () => {
             void youtubeBridge()?.prefetchAudio(nextVideoId);
           }
         } catch {
-          finishStream('This track could not be streamed. Try another result.');
+          finishStream('This track could not be streamed. Try another result.', videoId);
         }
 
         return;

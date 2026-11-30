@@ -122,6 +122,10 @@ public class LibraryCacheTests
             Guid userId, string localTrackId, CancellationToken ct) =>
             throw new NotSupportedException();
 
+        public Task<IReadOnlyList<EnrichmentStatusResponse>> GetEnrichmentStatusAsync(
+            Guid userId, IReadOnlyCollection<string> localTrackIds, CancellationToken ct) =>
+            throw new NotSupportedException();
+
         public Task<Lyra.Catalog.Api.Repositories.TrackLyricsApplyResult?> ApplyLyricsAsync(
             Guid trackId,
             string? lyrics,

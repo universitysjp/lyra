@@ -59,6 +59,8 @@ export interface FakeBackend {
   reset: () => void;
   setLyrics: (trackId: string, lyrics: Omit<TrackLyricsDto, 'trackId' | 'isEnriched'>) => void;
   seedAiConnection: (provider?: AiProvider, model?: string) => void;
+  /** Pushes one SSE `track.enriched` event to connected fake subscribers. */
+  emitEnrichment: (localTrackId: string) => void;
 }
 
 export const DEMO_EMAIL = 'listener@example.com';
@@ -101,7 +103,26 @@ export const createFakeBackend = (options: FakeBackendOptions = {}): FakeBackend
   const links = new Map<string, Set<string>>();
   const aiConnections = new Map<string, StoredAiConnection>();
   const tracks: TrackDto[] = [];
+  const enrichmentStreams = new Set<ReadableStreamDefaultController<Uint8Array>>();
+  const encoder = new TextEncoder();
   let sequence = 0;
+
+  function emitEnrichment(localTrackId: string): void {
+    const track = tracks.find((item) => item.localTrackId === localTrackId);
+    const payload = `event: track.enriched\ndata: ${JSON.stringify({
+      trackId: track?.id ?? '00000000-0000-0000-0000-000000000000',
+      localTrackId,
+    })}\n\n`;
+    const bytes = encoder.encode(payload);
+
+    for (const controller of enrichmentStreams) {
+      try {
+        controller.enqueue(bytes);
+      } catch {
+        enrichmentStreams.delete(controller);
+      }
+    }
+  }
 
   const backend: FakeBackend = {
     users,
@@ -116,9 +137,19 @@ export const createFakeBackend = (options: FakeBackendOptions = {}): FakeBackend
     reset,
     setLyrics,
     seedAiConnection,
+    emitEnrichment,
   };
 
   function reset(): void {
+    for (const controller of enrichmentStreams) {
+      try {
+        controller.close();
+      } catch {
+        // Already closed by the consumer.
+      }
+    }
+
+    enrichmentStreams.clear();
     tokens.clear();
     refreshIndex.clear();
     links.clear();
@@ -564,6 +595,40 @@ export const createFakeBackend = (options: FakeBackendOptions = {}): FakeBackend
         plainLyrics: stored?.plainLyrics ?? null,
         syncedLyrics: stored?.syncedLyrics ?? null,
       } satisfies TrackLyricsDto);
+    }
+
+    if (path === '/api/catalog/enrichment/stream' && method === 'GET') {
+      let local: ReadableStreamDefaultController<Uint8Array>;
+
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          local = controller;
+          controller.enqueue(encoder.encode('retry: 3000\n\n'));
+          enrichmentStreams.add(controller);
+        },
+        cancel() {
+          enrichmentStreams.delete(local);
+        },
+      });
+
+      return new Response(body, {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    }
+
+    if (path === '/api/catalog/tracks/enrichment-status' && method === 'POST') {
+      const ids = (body as { localTrackIds?: string[] } | undefined)?.localTrackIds ?? [];
+      const owned = libraryOf(user.userId);
+
+      return json(
+        200,
+        ids.map((localTrackId) => ({
+          localTrackId,
+          isEnriched:
+            owned.find((track) => track.localTrackId === localTrackId)?.isEnriched ?? false,
+        })),
+      );
     }
 
     const lyricsMatch = /^\/api\/catalog\/tracks\/([^/]+)\/lyrics$/.exec(path);

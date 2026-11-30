@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { describeError } from '../api/errors';
+import { describeError, isAbortError } from '../api/errors';
+import { ApiError } from '../api/http';
 import { groupByAlbum, toTracks, withLocalAudio } from '../api/mappers';
 import LibraryContext from '../contexts/LibraryContext';
-import type { ILibraryContext } from '../contexts/LibraryContext';
+import type { EnrichmentProgress, ILibraryContext } from '../contexts/LibraryContext';
 import { attachLocalAudio } from '../utils/localAudioStore';
 import useApi from '../hooks/useApi';
 import useAuth from '../hooks/useAuth';
@@ -16,6 +17,7 @@ import type { IAlbumGroup, ITrack } from '../types/types';
 /** Backend defaults (Lyra.Catalog.Api CatalogOptions): default page size 50, max 200. */
 export const LIBRARY_PAGE_SIZE = 50;
 export const ALBUM_PAGE_SIZE = 200;
+const ENRICHMENT_TIMEOUT_MS = 30 * 60 * 1_000;
 
 interface IProps {
   children: ReactNode;
@@ -37,8 +39,10 @@ const LibraryProvider: React.FC<IProps> = ({ children }) => {
   const [importing, setImporting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [lastImport, setLastImport] = useState<ILibraryContext['lastImport']>(null);
+  const [enrichment, setEnrichment] = useState<EnrichmentProgress | null>(null);
   const [revision, setRevision] = useState<number>(0);
   const [albumsLoaded, setAlbumsLoaded] = useState<boolean>(false);
+  const pendingEnrichment = useRef<string[]>([]);
 
   // Attaching a local file changes which rows are playable without touching the backend.
   const audioVersion = useLocalAudioVersion();
@@ -50,6 +54,8 @@ const LibraryProvider: React.FC<IProps> = ({ children }) => {
       setTotalCount(0);
       setAlbumsLoaded(false);
       setLastImport(null);
+      setEnrichment(null);
+      pendingEnrichment.current = [];
       setPage(1);
     }
   }, [status]);
@@ -80,6 +86,185 @@ const LibraryProvider: React.FC<IProps> = ({ children }) => {
 
     return () => controller.abort();
   }, [catalog, status, page, revision]);
+
+  const applyPending = useCallback((remaining: string[]): void => {
+    pendingEnrichment.current = remaining;
+    setEnrichment((current) => {
+      if (!current) {
+        return current;
+      }
+
+      const enriched = Math.max(0, current.total - remaining.length);
+
+      return remaining.length === 0
+        ? { ...current, enriched, active: false, finishedAt: Date.now() }
+        : { ...current, enriched };
+    });
+  }, []);
+
+  // One reconciliation after an import or reconnect covers events that happened before the
+  // SSE stream was listening. The stream handles everything after that.
+  const reconcilePending = useCallback(
+    async (signal?: AbortSignal): Promise<void> => {
+      const ids = pendingEnrichment.current;
+
+      if (ids.length === 0) {
+        return;
+      }
+
+      try {
+        const statuses = await catalog.getEnrichmentStatus(ids, signal);
+
+        if (signal?.aborted) {
+          return;
+        }
+
+        const known = new Set(statuses.map((status) => status.localTrackId));
+        const done = new Set(
+          statuses.filter((status) => status.isEnriched).map((status) => status.localTrackId),
+        );
+        // A missing id means the track was removed or never linked; stop waiting for it.
+        applyPending(ids.filter((id) => known.has(id) && !done.has(id)));
+      } catch (caught: unknown) {
+        if (isAbortError(caught)) {
+          return;
+        }
+        // A transient status failure is fine; SSE remains the primary channel.
+      }
+    },
+    [applyPending, catalog],
+  );
+
+  const handleEnriched = useCallback(
+    (localTrackId: string): void => {
+      const pending = pendingEnrichment.current;
+
+      if (!pending.includes(localTrackId)) {
+        return;
+      }
+
+      applyPending(pending.filter((id) => id !== localTrackId));
+    },
+    [applyPending],
+  );
+
+  // Live enrichment notifications over SSE. The stream is opened once per session and
+  // reconnects automatically; a reconnect reconciles the pending batch first.
+  useEffect(() => {
+    if (status !== 'authenticated') {
+      return;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+    let retryTimer: number | undefined;
+
+    const handleEvent = (raw: string): void => {
+      const lines = raw.split('\n');
+      const event = lines
+        .find((line) => line.startsWith('event:'))
+        ?.slice(6)
+        .trim();
+
+      if (event !== 'track.enriched') {
+        return;
+      }
+
+      const data = lines
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trim())
+        .join('\n');
+
+      if (!data) {
+        return;
+      }
+
+      try {
+        const payload = JSON.parse(data) as { localTrackId?: string };
+
+        if (payload.localTrackId) {
+          handleEnriched(payload.localTrackId);
+        }
+      } catch {
+        // Ignore malformed events and keep the stream alive.
+      }
+    };
+
+    const connect = async (): Promise<void> => {
+      try {
+        const response = await catalog.getEnrichmentStream(controller.signal);
+
+        if (!response.body) {
+          throw new Error('The enrichment stream has no body.');
+        }
+
+        // Catch anything that completed between imports or while reconnecting.
+        void reconcilePending(controller.signal);
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (!cancelled) {
+          const { value, done } = await reader.read();
+
+          if (done) {
+            break;
+          }
+
+          buffer += decoder.decode(value, { stream: true });
+
+          let boundary: number;
+
+          while ((boundary = buffer.indexOf('\n\n')) >= 0) {
+            handleEvent(buffer.slice(0, boundary));
+            buffer = buffer.slice(boundary + 2);
+          }
+        }
+      } catch (caught: unknown) {
+        if (isAbortError(caught) || cancelled) {
+          return;
+        }
+
+        // A rejected session should not spin a reconnect loop; a later login restarts it.
+        if (caught instanceof ApiError && caught.status === 401) {
+          return;
+        }
+      }
+
+      if (!cancelled) {
+        retryTimer = window.setTimeout(() => void connect(), 3_000);
+      }
+    };
+
+    void connect();
+
+    return () => {
+      cancelled = true;
+
+      if (retryTimer !== undefined) {
+        window.clearTimeout(retryTimer);
+      }
+
+      controller.abort();
+    };
+  }, [catalog, handleEnriched, reconcilePending, status]);
+
+  // Safety net for an enrichment provider that never finishes.
+  useEffect(() => {
+    if (!enrichment?.active) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      pendingEnrichment.current = [];
+      setEnrichment((current) =>
+        current ? { ...current, active: false, finishedAt: Date.now(), timedOut: true } : current,
+      );
+    }, ENRICHMENT_TIMEOUT_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [enrichment?.active]);
 
   const tracks = useMemo<ITrack[]>(() => withLocalAudio(toTracks(dtos)), [dtos, audioVersion]);
 
@@ -119,6 +304,18 @@ const LibraryProvider: React.FC<IProps> = ({ children }) => {
         setAlbumsLoaded(false);
         setRevision((value) => value + 1);
 
+        if (result.imported > 0) {
+          const ids = items.map((item) => item.localTrackId);
+
+          pendingEnrichment.current = ids;
+          setEnrichment({ total: ids.length, enriched: 0, active: true, finishedAt: null });
+          // The batch may already be enriched before the SSE frame is processed.
+          void reconcilePending();
+        } else {
+          pendingEnrichment.current = [];
+          setEnrichment(null);
+        }
+
         return result;
       } catch (caught: unknown) {
         setError(describeError(caught));
@@ -128,7 +325,7 @@ const LibraryProvider: React.FC<IProps> = ({ children }) => {
         setImporting(false);
       }
     },
-    [catalog],
+    [catalog, reconcilePending],
   );
 
   const attachAudio = useCallback((localTrackId: string, file: File): void => {
@@ -150,6 +347,7 @@ const LibraryProvider: React.FC<IProps> = ({ children }) => {
       importing,
       error,
       lastImport,
+      enrichment,
       goToPage: (next: number) => setPage(Math.max(1, Math.min(next, lastPage))),
       reload: () => {
         setAlbumsLoaded(false);
@@ -169,6 +367,7 @@ const LibraryProvider: React.FC<IProps> = ({ children }) => {
       importing,
       error,
       lastImport,
+      enrichment,
       loadAlbums,
       importTracks,
       attachAudio,

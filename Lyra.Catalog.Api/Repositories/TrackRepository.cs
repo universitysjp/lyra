@@ -211,6 +211,21 @@ public sealed class TrackRepository(CatalogDbContext db) : ITrackRepository
             .SingleOrDefaultAsync(ct);
     }
 
+    public async Task<IReadOnlyList<EnrichmentStatusResponse>> GetEnrichmentStatusAsync(
+        Guid userId, IReadOnlyCollection<string> localTrackIds, CancellationToken ct)
+    {
+        if (localTrackIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.UserTracks
+            .AsNoTracking()
+            .Where(link => link.UserId == userId && localTrackIds.Contains(link.LocalTrackId))
+            .Select(link => new EnrichmentStatusResponse(link.LocalTrackId, link.Track.IsEnriched))
+            .ToListAsync(ct);
+    }
+
     public async Task<TrackLyricsApplyResult?> ApplyLyricsAsync(
         Guid trackId,
         string? lyrics,
@@ -327,14 +342,13 @@ public sealed class TrackRepository(CatalogDbContext db) : ITrackRepository
             return null;
         }
 
-        var userIds = await db.UserTracks
+        var links = await db.UserTracks
             .AsNoTracking()
             .Where(link => link.TrackId == trackId)
-            .Select(link => link.UserId)
-            .Distinct()
+            .Select(link => new TrackEnrichmentLink(link.UserId, link.LocalTrackId))
             .ToListAsync(ct);
 
-        return new TrackEnrichmentApplyResult(updated > 0, userIds);
+        return new TrackEnrichmentApplyResult(updated > 0, links);
     }
 
     public Task SaveChangesAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
