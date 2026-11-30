@@ -111,6 +111,15 @@ No service-specific logic lives here — only contracts.
 - The React client exposes this flow under **Create playlist** (`/playlists`) with prompt, track-count, loading, error, result and playback states.
 - Database: `vector_db` (PostgreSQL + `pgvector`).
 
+### 2.7 Desktop client (`clients/lyra-desktop`)
+
+- Standalone Electron application with its own React renderer under `renderer/`; it does not load or depend on `clients/lyra-player`.
+- The renderer preserves the Lyra client features: login, local import/batch, library, albums, search, AI playlist generation and settings.
+- Electron's main process serves the built renderer, proxies `/api` to the Lyra gateway, and exposes a preload bridge for YouTube Music search/lyrics and on-device audio resolution.
+- No YouTube stream is proxied through Lyra and no YouTube cookies or PO tokens are stored by the backend.
+- The backend still owns import, enrichment, YTM lyrics storage and RAG. The Import tab's YouTube mode and the backend `Source`/`ExternalId` model are the next milestone.
+- `ytmusic-api` is GPL-3.0; distributing the desktop app with it makes the combined desktop application subject to GPL-3.0.
+
 ## 3. Event Flow
 
 ```

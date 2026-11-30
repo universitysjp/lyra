@@ -82,6 +82,7 @@ Lyra.AI/                 # Shared Microsoft.Extensions.AI provider adapter
 Lyra.Enrichment.Worker/
 Lyra.PlaylistRag.Api/     # RAG event ingestion, embeddings, and playlist generation
 clients/lyra-player/      # React/Vite reference client used to exercise the backend
+clients/lyra-desktop/     # Electron player for local files + YouTube Music on the device
 tests/
   Lyra.Identity.Api.Tests/
   Lyra.Catalog.Api.Tests/
@@ -246,6 +247,20 @@ bun run build      # production build
 ```
 
 Set `VITE_BACKEND_URL` in a local `.env.local` file to point the dev proxy at a different gateway.
+
+### Run the Desktop App
+
+The Electron client (`clients/lyra-desktop`) plays local files and YouTube Music on the device. The backend is not involved in searching or streaming.
+
+```bash
+cd clients/lyra-desktop
+bun install
+bun run start
+```
+
+Install `yt-dlp` for audio-only YouTube Music playback (or set `LYRA_YTDLP_PATH`). Without it, the app uses the YouTube embedded player. See [`clients/lyra-desktop/README.md`](clients/lyra-desktop/README.md) and [ADR-0006](docs/decisions/ADR-0006-youtube-music-playback-in-desktop-client.md).
+
+`ytmusic-api` is GPL-3.0; distributing the desktop app with it makes the combined desktop app subject to GPL-3.0. See [`clients/lyra-desktop/THIRD-PARTY-NOTICES.md`](clients/lyra-desktop/THIRD-PARTY-NOTICES.md).
 
 ### Local Files and Lyrics in the React Client
 

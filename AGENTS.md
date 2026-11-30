@@ -77,6 +77,7 @@ Do not introduce alternative databases, brokers, caches, or AI abstraction libra
 - Build settings are centralized in `Directory.Build.props` (`net10.0`, nullable, implicit usings, warnings-as-errors) and `.editorconfig`. Do not re-specify those defaults per project; the build stays at zero warnings. `global.json` pins the SDK.
 - Vendored agent-skill packs (`skills/`), IDE state (`.idea/`), and agent tool plans/state (`.junie/`) are local-only developer tooling; they are gitignored and must not be committed.
 - `clients/lyra-player` runs on Vite+ (`vite-plus`): `vp dev`, `vp build`, `vp test`, `vp lint`, `vp fmt`, `vp check`. Do not add separate `vite`, `vitest`, `eslint`, or `prettier` dependencies; Vitest and Oxc are bundled.
+- `clients/lyra-desktop` is the standalone Electron player. It has its own React renderer under `renderer/`, does not depend on `clients/lyra-player`, and never streams YouTube audio through Lyra. Install with `bun install` in both `clients/lyra-desktop` and `clients/lyra-desktop/renderer`; develop with `bun run dev` from the desktop root, and package with `bun run build`. YouTube Music search/lyrics use `ytmusic-api`; audio is resolved on-device with `yt-dlp` (set `LYRA_YTDLP_PATH` if it is not on `PATH`), with the YouTube embed as fallback.
 
 ## 6. Testing Expectations
 
