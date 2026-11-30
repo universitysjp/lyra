@@ -16,13 +16,17 @@ export interface MeResponse {
   createdAt: string;
 }
 
-/** One locally extracted ID3 record, as sent to POST /api/catalog/tracks/batch. */
+/** One locally extracted ID3 record or an imported YouTube Music track. */
 export interface TrackMetadataItem {
   localTrackId: string;
   title: string;
   artist: string;
   album?: string | null;
   durationSeconds: number;
+  source?: 'local' | 'youtube-music';
+  externalId?: string | null;
+  plainLyrics?: string | null;
+  syncedLyrics?: string | null;
 }
 
 export interface ImportTracksRequest {

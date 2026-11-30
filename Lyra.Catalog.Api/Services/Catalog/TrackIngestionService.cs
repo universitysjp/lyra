@@ -36,21 +36,30 @@ public sealed class TrackIngestionService(
         }
 
         var importedAt = DateTimeOffset.UtcNow;
-        var pendingByFingerprint = new Dictionary<string, (Track Track, TrackMetadataItem Item)>(
+        var pendingByFingerprint = new Dictionary<string, (Track Track, TrackMetadataItem Item, string LocalTrackId)>(
             StringComparer.Ordinal);
         var submittedLocalIds = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var item in submitted)
         {
-            if (string.IsNullOrWhiteSpace(item.LocalTrackId)
+            var isYoutube = string.Equals(item.Source, "youtube-music", StringComparison.OrdinalIgnoreCase);
+            var externalId = item.ExternalId?.Trim();
+            var localTrackId = isYoutube
+                ? $"youtube:{externalId}"
+                : item.LocalTrackId;
+
+            if (string.IsNullOrWhiteSpace(localTrackId)
                 || string.IsNullOrWhiteSpace(item.Title)
-                || string.IsNullOrWhiteSpace(item.Artist))
+                || string.IsNullOrWhiteSpace(item.Artist)
+                || (isYoutube && string.IsNullOrWhiteSpace(externalId)))
             {
                 throw new ValidationException(_strings.Errors.InvalidTrackMetadata);
             }
 
-            var fingerprint = FingerprintGenerator.Compute(item.Title, item.Artist, item.DurationSeconds);
-            if (pendingByFingerprint.ContainsKey(fingerprint) || !submittedLocalIds.Add(item.LocalTrackId))
+            var fingerprint = isYoutube
+                ? FingerprintGenerator.Compute($"youtube:{externalId}", string.Empty, 0)
+                : FingerprintGenerator.Compute(item.Title, item.Artist, item.DurationSeconds);
+            if (pendingByFingerprint.ContainsKey(fingerprint) || !submittedLocalIds.Add(localTrackId))
             {
                 continue;
             }
@@ -64,7 +73,7 @@ public sealed class TrackIngestionService(
                 DurationSeconds = item.DurationSeconds,
                 TrackFingerprint = fingerprint,
                 IsEnriched = false
-            }, item);
+            }, item, localTrackId);
         }
 
         var tracks = pendingByFingerprint.Values.Select(entry => entry.Track).ToList();
@@ -75,7 +84,7 @@ public sealed class TrackIngestionService(
         var links = new List<(Guid TrackId, string LocalTrackId, DateTimeOffset ImportedAt)>();
         var events = new List<SongImportedEvent>();
 
-        foreach (var (track, item) in pendingByFingerprint.Values)
+        foreach (var (track, item, localTrackId) in pendingByFingerprint.Values)
         {
             if (linkedFingerprints.Contains(track.TrackFingerprint))
             {
@@ -83,16 +92,20 @@ public sealed class TrackIngestionService(
             }
 
             var trackId = trackIds[track.TrackFingerprint];
-            links.Add((trackId, item.LocalTrackId, importedAt));
+            links.Add((trackId, localTrackId, importedAt));
             events.Add(new SongImportedEvent(
                 trackId,
                 userId,
-                item.LocalTrackId,
+                localTrackId,
                 track.Title,
                 track.Artist,
                 track.Album,
                 track.DurationSeconds,
-                importedAt));
+                importedAt,
+                string.IsNullOrWhiteSpace(item.Source) ? "local" : item.Source,
+                item.ExternalId,
+                item.PlainLyrics,
+                item.SyncedLyrics));
         }
 
         if (links.Count > 0)

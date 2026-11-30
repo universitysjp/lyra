@@ -431,6 +431,40 @@ public class TrackEnrichmentServiceTests
     }
 
     [Fact]
+    public async Task EnrichAsync_ProvidedYoutubeLyricsSkipLyricsClient()
+    {
+        var store = new FakeEnrichmentResultStore();
+        var lyricsClient = new FakeLyricsClient((_, _, _, _, _) =>
+            throw new InvalidOperationException("Lyrics client must not be called for YTM imports"));
+        var publisher = new FakeLyricsFetchedPublisher();
+        var service = CreateService(
+            store,
+            lyricsClient: lyricsClient,
+            publisher: publisher);
+
+        var request = new SongImportedEvent(
+            Guid.Parse("33333333-3333-3333-3333-333333333333"),
+            Guid.Parse("44444444-4444-4444-4444-444444444444"),
+            "youtube:abc123",
+            "YouTube Song",
+            "YouTube Artist",
+            "YouTube Album",
+            180,
+            DateTimeOffset.UtcNow,
+            "youtube-music",
+            "abc123",
+            "plain from ytm",
+            "[00:01.00] synced from ytm");
+
+        var result = await service.EnrichAsync(request, "session-1", CancellationToken.None);
+
+        Assert.Equal("plain from ytm", result.Lyrics);
+        Assert.Equal("[00:01.00] synced from ytm", result.SyncedLyrics);
+        Assert.Equal(0, lyricsClient.Calls);
+        Assert.Equal("plain from ytm", Assert.Single(publisher.Published).Lyrics);
+    }
+
+    [Fact]
     public async Task EnrichAsync_ResolverFailureDoesNotFailEnrichment()
     {
         var store = new FakeEnrichmentResultStore();

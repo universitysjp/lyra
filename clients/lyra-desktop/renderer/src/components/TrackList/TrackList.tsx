@@ -25,6 +25,15 @@ const TrackList: React.FC<IProps> = ({
 }) => {
   const { currentTrack, currentState, toggleTrack } = useTrack();
 
+  const activate = (track: ITrack): void => {
+    if (track.localTrackId.startsWith('youtube:')) {
+      onAttach(track);
+      return;
+    }
+
+    toggleTrack(track, tracks);
+  };
+
   if (tracks.length === 0) {
     return <p className='empty'>{emptyLabel}</p>;
   }
@@ -55,7 +64,7 @@ const TrackList: React.FC<IProps> = ({
               className='track-play'
               title={playing ? `Pause ${track.name}` : `Play ${track.name}`}
               aria-label={playing ? `Pause ${track.name}` : `Play ${track.name}`}
-              onClick={() => toggleTrack(track, tracks)}
+              onClick={() => activate(track)}
             >
               <Artwork
                 className='track-art'
@@ -74,11 +83,7 @@ const TrackList: React.FC<IProps> = ({
             </button>
 
             <div className='track-main'>
-              <button
-                type='button'
-                className='track-name'
-                onClick={() => toggleTrack(track, tracks)}
-              >
+              <button type='button' className='track-name' onClick={() => activate(track)}>
                 {track.name}
               </button>
               <span className='track-artist'>{track.artist}</span>
@@ -89,7 +94,7 @@ const TrackList: React.FC<IProps> = ({
                   className='btn btn-quiet btn-sm track-attach'
                   onClick={() => onAttach(track)}
                 >
-                  Link file
+                  {track.localTrackId.startsWith('youtube:') ? 'Stream' : 'Link file'}
                 </button>
               )}
             </div>

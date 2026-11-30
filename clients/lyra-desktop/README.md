@@ -54,17 +54,18 @@ exactly as they do in the web client.
 
 ## YouTube Music
 
-The preload bridge already exposes `window.lyraDesktop.youtube` for search, lyrics and on-device
-audio resolution. The Import tab integration is the next milestone:
+The Import tab has two modes: **Local files** and **YouTube Music**. In YouTube mode:
 
-- search/paste a YouTube Music song or playlist,
-- fetch metadata and YTM lyrics,
-- send them to the Lyra backend with `source=youtube-music` and `externalId=videoId`,
-- enrich and index them for RAG.
+- search YouTube Music in the Electron main process,
+- play a result on this device (`yt-dlp`, with the YouTube embed fallback),
+- import a result into Lyra by sending its metadata and YTM lyrics to the normal catalog batch endpoint.
 
-Audio playback is resolved on the device with `yt-dlp`; set `LYRA_YTDLP_PATH` if the binary is not
-on `PATH`. The official YouTube embed player is the fallback. The backend never streams YouTube
-audio.
+The catalog marks YTM tracks with `localTrackId = youtube:<videoId>` and the event carries
+`source=youtube-music`, `externalId`, and optional plain/synced lyrics. The enrichment worker uses
+the supplied lyrics instead of LRCLIB and runs the same AI/embedding pipeline as local imports.
+Library and RAG playback detect the `youtube:` prefix and stream the track on the device.
+
+The backend never streams YouTube audio. Set `LYRA_YTDLP_PATH` if the binary is not on `PATH`.
 
 ## Licensing
 

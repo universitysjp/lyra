@@ -7,6 +7,7 @@ import Banner from '../Feedback/Banner';
 // utils
 import { pickAudioFiles } from '../../utils/filePicker';
 import { attachLocalAudio } from '../../utils/localAudioStore';
+import { youtubeBridge } from '../../integrations/youtube';
 
 /**
  * Lyra only stores metadata, so a track needs the matching file on this device before the
@@ -21,6 +22,28 @@ const MissingMediaNotice: React.FC = () => {
 
   /** Registers the chosen file and starts playback with the updated queue. */
   const attach = async (): Promise<void> => {
+    if (missingMedia.localTrackId.startsWith('youtube:')) {
+      const videoId = missingMedia.localTrackId.slice('youtube:'.length);
+      const url = await youtubeBridge()?.resolveAudio(videoId);
+
+      if (!url) {
+        return;
+      }
+
+      const items = (queue && queue.length > 0 ? queue : [missingMedia]).map((track) =>
+        track.localTrackId === missingMedia.localTrackId ? { ...track, mediaurl: url } : track,
+      );
+      const started = items.find((track) => track.id === missingMedia.id) ?? {
+        ...missingMedia,
+        mediaurl: url,
+      };
+
+      clearMissingMedia();
+      playTrack(started, items);
+
+      return;
+    }
+
     const [file] = await pickAudioFiles(false);
 
     if (!file) {
@@ -38,11 +61,17 @@ const MissingMediaNotice: React.FC = () => {
     playTrack(started, items);
   };
 
+  const isYoutube = missingMedia.localTrackId.startsWith('youtube:');
+
   return (
     <Banner
       kind='info'
-      message={`“${missingMedia.name}” needs its file before it can play. Choose it from this device — the audio stays here.`}
-      actionLabel='Choose file'
+      message={
+        isYoutube
+          ? `“${missingMedia.name}” is streamed from YouTube Music on this device.`
+          : `“${missingMedia.name}” needs its file before it can play. Choose it from this device — the audio stays here.`
+      }
+      actionLabel={isYoutube ? 'Play' : 'Choose file'}
       onRetry={() => void attach()}
       onDismiss={clearMissingMedia}
     />

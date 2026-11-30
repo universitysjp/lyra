@@ -4,6 +4,7 @@ import { pickAudioFiles } from '../utils/filePicker';
 import { attachLocalAudio } from '../utils/localAudioStore';
 import useLibrary from './useLibrary';
 import useTrack from './useTrack';
+import { youtubeBridge } from '../integrations/youtube';
 
 import type { ITrack } from '../types/types';
 
@@ -17,6 +18,22 @@ const useAttachAudio = () => {
 
   return useCallback(
     async (track: ITrack, queue?: ITrack[]): Promise<void> => {
+      if (track.localTrackId.startsWith('youtube:')) {
+        const videoId = track.localTrackId.slice('youtube:'.length);
+        const url = await youtubeBridge()?.resolveAudio(videoId);
+
+        if (!url) {
+          console.warn('YouTube Music audio is unavailable for this track.');
+
+          return;
+        }
+
+        const started = { ...track, mediaurl: url };
+        playTrack(started, [started]);
+
+        return;
+      }
+
       const [file] = await pickAudioFiles(false);
 
       if (!file) {

@@ -2229,3 +2229,66 @@ h4 {
     width: 100%;
   }
 }
+
+/* Import source tabs and YouTube Music import */
+.import-tabs {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 18px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+.import-tab {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.import-tab:hover {
+  color: var(--text);
+}
+
+.import-tab.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.youtube-import-search {
+  display: flex;
+  gap: 10px;
+}
+
+.youtube-import-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  outline: none;
+}
+
+.youtube-import-search input:focus {
+  border-color: rgba(244, 201, 93, 0.55);
+}
+
+.youtube-import-table td:first-child {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.youtube-import-actions {
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+}

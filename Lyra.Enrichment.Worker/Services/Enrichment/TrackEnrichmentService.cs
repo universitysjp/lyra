@@ -1,6 +1,7 @@
 namespace Lyra.Enrichment.Worker.Services.Enrichment;
 
 using Lyra.Contracts.Events;
+using Lyra.Contracts.Music;
 using Lyra.Enrichment.Worker.Models;
 using Lyra.AI.Identity;
 using Lyra.Enrichment.Worker.Services.Caching;
@@ -144,6 +145,22 @@ public sealed class TrackEnrichmentService(
         SongImportedEvent request,
         CancellationToken ct)
     {
+        // YouTube Music imports arrive with lyrics already fetched by the desktop bridge.
+        // Use them instead of asking LRCLIB, which may not carry the same regional catalogue.
+        if (!string.IsNullOrWhiteSpace(request.PlainLyrics)
+            || !string.IsNullOrWhiteSpace(request.SyncedLyrics))
+        {
+            return new LyricsResult(
+                request.PlainLyrics,
+                request.SyncedLyrics,
+                new ResolvedTrackMetadata(
+                    request.Title,
+                    request.Artist,
+                    request.Album,
+                    request.DurationSeconds,
+                    Instrumental: false));
+        }
+
         var lyrics = await lyricsClient.GetLyricsAsync(
             request.Title,
             request.Artist,

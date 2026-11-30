@@ -9,4 +9,8 @@ public sealed record SongImportedEvent(
     string Artist,
     string? Album,
     int DurationSeconds,
-    DateTimeOffset ImportedAt);
+    DateTimeOffset ImportedAt,
+    string Source = "local",
+    string? ExternalId = null,
+    string? PlainLyrics = null,
+    string? SyncedLyrics = null);
