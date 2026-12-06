@@ -1,0 +1,205 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Validate tag
+        id: version
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME}"
+
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag $tag is not a v<semver> release tag." >&2
+            exit 1
+          fi
+
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+  backend-images:
+    name: backend image (${{ matrix.image }})
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: Lyra.Gateway
+            image: lyra-gateway
+          - project: Lyra.Identity.Api
+            image: lyra-identity
+          - project: Lyra.Catalog.Api
+            image: lyra-catalog
+          - project: Lyra.Enrichment.Worker
+            image: lyra-enrichment-worker
+          - project: Lyra.PlaylistRag.Api
+            image: lyra-playlists
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lowercase the registry owner
+        shell: bash
+        run: |
+          owner="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          echo "OWNER=$owner" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      # GHCR packages are private by default. Make each lyra-* package public once
+      # in the package settings, or desktop installs cannot pull them anonymously.
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.project }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: clients/lyra-desktop/backend/Dockerfile
+          build-args: PROJECT=${{ matrix.project }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ matrix.image }}:${{ needs.version.outputs.version }}
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ matrix.image }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+          cache-from: type=gha,scope=release-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.image }}
+
+  desktop:
+    name: desktop (${{ matrix.artifact }})
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: mac
+            arch: arm64
+            artifact: mac-arm64
+          - os: macos-15-intel
+            platform: mac
+            arch: x64
+            artifact: mac-x64
+          - os: windows-latest
+            platform: win
+            arch: x64
+            artifact: win-x64
+          - os: ubuntu-latest
+            platform: linux
+            arch: x64
+            artifact: linux-x64
+    defaults:
+      run:
+        working-directory: clients/lyra-desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install desktop
+        run: bun install --frozen-lockfile
+
+      - name: Install renderer
+        run: bun install --frozen-lockfile --cwd renderer
+
+      - name: Lowercase the registry owner
+        shell: bash
+        run: |
+          owner="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          echo "REGISTRY_OWNER=$owner" >> "$GITHUB_ENV"
+
+      - name: Stamp the release version
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          node -e "const fs=require('node:fs');const version=process.env.RELEASE_VERSION;for(const file of ['package.json','renderer/package.json']){const pkg=JSON.parse(fs.readFileSync(file,'utf8'));pkg.version=version;if(file==='package.json'){pkg.lyra={...(pkg.lyra||{}),registry:'ghcr.io/'+process.env.REGISTRY_OWNER};}fs.writeFileSync(file,JSON.stringify(pkg,null,2)+'\n');}"
+
+      - name: Check
+        run: bun run check
+
+      - name: Test
+        run: bun run --cwd renderer test
+
+      - name: Build renderer
+        run: bun run build:renderer
+
+      - name: Package
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: bunx electron-builder --${{ matrix.platform }} --${{ matrix.arch }} --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.artifact }}
+          if-no-files-found: error
+          path: |
+            clients/lyra-desktop/release/*.dmg
+            clients/lyra-desktop/release/*.zip
+            clients/lyra-desktop/release/*.exe
+            clients/lyra-desktop/release/*.AppImage
+            clients/lyra-desktop/release/*.deb
+            clients/lyra-desktop/release/*.blockmap
+
+  publish:
+    name: publish
+    needs:
+      - version
+      - backend-images
+      - desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: List release files
+        run: ls -lh artifacts
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/* --clobber
+          else
+            gh release create "$TAG" artifacts/* \
+              --title "Lyra $VERSION" \
+              --generate-notes
+          fi

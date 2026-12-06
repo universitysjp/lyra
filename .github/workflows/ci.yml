@@ -35,6 +35,41 @@ jobs:
       - name: Test
         run: dotnet test Lyra.slnx --no-build -c Release --verbosity normal
 
+  backend-images:
+    name: backend image (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: Lyra.Gateway
+            image: lyra-gateway
+          - project: Lyra.Identity.Api
+            image: lyra-identity
+          - project: Lyra.Catalog.Api
+            image: lyra-catalog
+          - project: Lyra.Enrichment.Worker
+            image: lyra-enrichment-worker
+          - project: Lyra.PlaylistRag.Api
+            image: lyra-playlists
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build ${{ matrix.project }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: clients/lyra-desktop/backend/Dockerfile
+          build-args: PROJECT=${{ matrix.project }}
+          platforms: linux/amd64
+          push: false
+          load: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
   client:
     name: client
     runs-on: ubuntu-latest
@@ -91,3 +126,8 @@ jobs:
 
       - name: Build
         run: bun run build:renderer
+
+      - name: Package (unpacked)
+        run: bunx electron-builder --dir --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
