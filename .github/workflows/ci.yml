@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/*.csproj'
 
       # Integration tests start PostgreSQL through Testcontainers, which needs
       # the Docker daemon already present on ubuntu-latest.
@@ -33,7 +35,16 @@ jobs:
         run: dotnet build Lyra.slnx --no-restore -c Release
 
       - name: Test
-        run: dotnet test Lyra.slnx --no-build -c Release --verbosity normal
+        run: dotnet test Lyra.slnx --no-build -c Release --verbosity normal --logger trx --results-directory TestResults
+
+      - name: Upload backend test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: TestResults/**/*.trx
+          if-no-files-found: warn
+          retention-days: 14
 
   backend-images:
     name: backend image (${{ matrix.image }})
@@ -84,6 +95,13 @@ jobs:
         with:
           bun-version: "1.4.5"
 
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-client-${{ hashFiles('clients/lyra-player/bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-client-
+
       - name: Install
         run: bun install --frozen-lockfile
 
@@ -110,6 +128,13 @@ jobs:
         with:
           bun-version: "1.4.5"
 
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-desktop-${{ hashFiles('clients/lyra-desktop/bun.lock', 'clients/lyra-desktop/renderer/bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-desktop-
+
       - name: Install
         run: bun install --frozen-lockfile
 
@@ -120,9 +145,11 @@ jobs:
       - name: Check
         run: bun run check
 
-      - name: Test
-        working-directory: clients/lyra-desktop/renderer
-        run: bun run test
+      - name: Test Electron main process
+        run: mkdir -p test-results && bun run test:main > test-results/main.tap
+
+      - name: Test renderer
+        run: mkdir -p renderer/test-results && bun run --cwd=renderer test --reporter=junit --outputFile=test-results/renderer.junit.xml
 
       - name: Build
         run: bun run build:renderer
@@ -131,3 +158,22 @@ jobs:
         run: bunx electron-builder --dir --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Upload desktop build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux-unpacked
+          path: clients/lyra-desktop/release/**
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload desktop test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-test-results
+          path: |
+            clients/lyra-desktop/test-results/main.tap
+            clients/lyra-desktop/renderer/test-results/*.xml
+          if-no-files-found: warn
+          retention-days: 14
