@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 
 import Banner from '../components/Feedback/Banner';
+import LocalBackendPanel from '../components/Backend/LocalBackendPanel';
 
 import useAuth from '../hooks/useAuth';
 
@@ -257,6 +258,8 @@ const LoginPage: React.FC = () => {
               ? 'New here? Create an account with the tab above.'
               : 'Your library is private to this account.'}
           </p>
+
+          <LocalBackendPanel compact />
         </div>
       </section>
     </main>

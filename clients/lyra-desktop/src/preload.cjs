@@ -12,4 +12,18 @@ contextBridge.exposeInMainWorld('lyraDesktop', {
     embedUrl: (videoId) =>
       `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1`,
   },
+  backend: {
+    status: () => ipcRenderer.invoke('lyra:backend:status'),
+    start: () => ipcRenderer.invoke('lyra:backend:start'),
+    stop: () => ipcRenderer.invoke('lyra:backend:stop'),
+    setEnabled: (enabled) => ipcRenderer.invoke('lyra:backend:set-enabled', enabled),
+    setKeepRunning: (keepRunning) =>
+      ipcRenderer.invoke('lyra:backend:set-keep-running', keepRunning),
+    onStatus: (listener) => {
+      const handler = (_event, status) => listener(status);
+      ipcRenderer.on('lyra:backend:status', handler);
+
+      return () => ipcRenderer.removeListener('lyra:backend:status', handler);
+    },
+  },
 });

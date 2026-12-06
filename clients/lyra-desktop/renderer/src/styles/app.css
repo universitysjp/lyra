@@ -1735,6 +1735,33 @@ body.player-hidden .lyrics-panel {
   background: var(--bg-soft);
 }
 
+.desktop-backend {
+  margin-bottom: 18px;
+}
+
+.desktop-backend.compact {
+  gap: 12px;
+  padding: 16px;
+}
+
+.desktop-backend .settings-state {
+  align-items: flex-start;
+}
+
+.backend-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.backend-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
 .settings-state {
   display: flex;
   align-items: center;

@@ -1,0 +1,37 @@
+# Development override: build the backend images from this checkout instead of pulling
+# the published release images. Used by `bun run backend:up`.
+services:
+  identity:
+    build:
+      context: ../../..
+      dockerfile: clients/lyra-desktop/backend/Dockerfile
+      args:
+        PROJECT: Lyra.Identity.Api
+
+  catalog:
+    build:
+      context: ../../..
+      dockerfile: clients/lyra-desktop/backend/Dockerfile
+      args:
+        PROJECT: Lyra.Catalog.Api
+
+  enrichment-worker:
+    build:
+      context: ../../..
+      dockerfile: clients/lyra-desktop/backend/Dockerfile
+      args:
+        PROJECT: Lyra.Enrichment.Worker
+
+  playlists:
+    build:
+      context: ../../..
+      dockerfile: clients/lyra-desktop/backend/Dockerfile
+      args:
+        PROJECT: Lyra.PlaylistRag.Api
+
+  gateway:
+    build:
+      context: ../../..
+      dockerfile: clients/lyra-desktop/backend/Dockerfile
+      args:
+        PROJECT: Lyra.Gateway

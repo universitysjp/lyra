@@ -13,7 +13,11 @@ clients/lyra-desktop/
   src/main/index.cjs        Window + app lifecycle
   src/main/server.cjs       Serves renderer/dist and proxies /api to the gateway
   src/main/youtube.cjs      YouTube Music search/lyrics + on-device audio resolution
+  src/main/backend.cjs      Docker stack lifecycle + status IPC
+  src/main/backend-env.cjs  Per-install secrets, signing key, compose env
   src/preload.cjs           contextBridge API
+  backend/                  Desktop-owned compose stack + image Dockerfile
+  scripts/backend.cjs       CLI for the same stack during development
   renderer/                 Standalone React app (Vite+)
     src/
     index.html
@@ -51,6 +55,48 @@ This builds the React renderer and packages the Electron app with `electron-buil
 `release/`. In production the main process serves `renderer/dist` and proxies `/api` to
 `LYRA_GATEWAY_URL` (default `http://localhost:5000`), so login, import, enrichment and RAG work
 exactly as they do in the web client.
+
+## Local backend
+
+Settings → **Local backend** (also shown on the login screen) starts the real Lyra stack in Docker on this computer. The main
+process detects Docker, writes per-install secrets and an RSA signing key into `~/.lyra/backend`
+(shared with the development CLI; override with `LYRA_BACKEND_DATA_DIR`), runs `docker compose`,
+and waits for the Gateway `/health/ready` endpoint. The renderer keeps using relative `/api` URLs;
+the main process proxies them to the local Gateway.
+
+Only the Gateway is published, on `127.0.0.1:47822` by default. PostgreSQL, RabbitMQ, Redis, and
+the services stay on the compose network. The stack uses Docker named volumes, so a restart keeps
+the library and accounts. **Stop backend** shuts the containers down without deleting volumes; the
+**Keep running after Lyra quits** option leaves them up.
+
+Docker Desktop (or another Linux-container runtime) is required. The full stack needs roughly
+1–2 GB of RAM. A source checkout builds images tagged `:dev` on first start; the packaged app
+pulls images tagged with its own version, which can be several hundred MB on the first run.
+
+```bash
+cd clients/lyra-desktop
+
+bun run backend:up     # build images from this checkout and start
+bun run backend:status # docker compose ps
+bun run backend:logs   # follow logs
+bun run backend:down   # stop, keep volumes
+```
+
+When running `bun run dev` against this stack, set `VITE_BACKEND_URL=http://127.0.0.1:47822` in
+`renderer/.env`; the Vite proxy defaults to `http://localhost:5000` for an external gateway.
+
+Set `LYRA_RAG_API_KEY` to a real deployment-wide embedding key to use AI playlist generation.
+Without it, the RAG service starts but embedding calls fail; import, library, lyrics, and
+enrichment still work. You can also set `LYRA_REGISTRY`, `LYRA_IMAGE_TAG`, and
+`LYRA_GATEWAY_PORT` to point the stack elsewhere.
+
+## Releases
+
+A `v<semver>` tag runs `.github/workflows/release.yml`. It builds macOS (arm64/x64), Windows
+(x64), and Linux (x64) packages with the tag version, pushes multi-arch backend images to GHCR,
+and attaches the installers to the GitHub release. Make the `lyra-*` GHCR packages public once in
+the package settings; otherwise local backend start cannot pull them without a login. Builds are unsigned until signing credentials
+are configured, so macOS Gatekeeper and Windows SmartScreen will warn.
 
 ## YouTube Music
 

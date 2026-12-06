@@ -95,13 +95,21 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// 7. Middleware pipeline
+// 7. Local development database
+if (app.Environment.IsDevelopment())
+{
+    using var scope = app.Services.CreateScope();
+    var database = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+    await database.Database.MigrateAsync();
+}
+
+// 8. Middleware pipeline
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// 8. Endpoint registration
+// 9. Endpoint registration
 app.MapJwksEndpoints();
 app.MapAuthEndpoints();
 app.MapAiConnectionEndpoints();

@@ -1,0 +1,167 @@
+name: lyra-desktop
+
+# The desktop-owned local backend stack. Electron writes the interpolation values
+# (generated credentials, image tag, loopback port, mount paths) to a per-user env file
+# and runs this file with:
+#   docker compose --env-file <user-data>/backend/backend.env -f docker-compose.yml up -d
+# For development, `bun run backend:up` builds the local images and uses the same file.
+
+x-service-env: &service-env
+  ASPNETCORE_ENVIRONMENT: Development
+  DOTNET_ENVIRONMENT: Development
+  InternalServices__ApiKey: ${LYRA_INTERNAL_API_KEY:?run the desktop launcher or scripts/backend.cjs}
+  ConnectionStrings__IdentityDb: "Host=postgres;Port=5432;Database=identity_db;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+  ConnectionStrings__CatalogDb: "Host=postgres;Port=5432;Database=catalog_db;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+  ConnectionStrings__VectorDb: "Host=postgres;Port=5432;Database=vector_db;Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+  ConnectionStrings__Redis: redis:6379
+  RabbitMq__Host: rabbitmq
+  RabbitMq__Port: "5672"
+  RabbitMq__Username: ${RABBITMQ_DEFAULT_USER}
+  RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS}
+  Identity__GrpcAddress: http://identity:5004
+  Jwt__MetadataAddress: http://identity:5001/.well-known/openid-configuration
+  Rag__ApiKey: ${LYRA_RAG_API_KEY:-local-embeddings-not-configured}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - "${LYRA_POSTGRES_INIT_PATH}:/docker-entrypoint-initdb.d/init-databases.sh:ro"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 18
+      start_period: 10s
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 18
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 18
+
+  identity:
+    image: ${LYRA_REGISTRY:-ghcr.io/universitysjp}/lyra-identity:${LYRA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *service-env
+      Kestrel__Endpoints__Http__Url: http://0.0.0.0:5001
+      Kestrel__Endpoints__Grpc__Url: http://0.0.0.0:5004
+      Jwt__SigningKey: /run/secrets/identity-signing.pem
+    volumes:
+      - "${LYRA_IDENTITY_KEY_PATH}:/run/secrets/identity-signing.pem:ro"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:5001/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+
+  catalog:
+    image: ${LYRA_REGISTRY:-ghcr.io/universitysjp}/lyra-catalog:${LYRA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *service-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+
+  enrichment-worker:
+    image: ${LYRA_REGISTRY:-ghcr.io/universitysjp}/lyra-enrichment-worker:${LYRA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      identity:
+        condition: service_healthy
+    environment:
+      <<: *service-env
+
+  playlists:
+    image: ${LYRA_REGISTRY:-ghcr.io/universitysjp}/lyra-playlists:${LYRA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      identity:
+        condition: service_healthy
+    environment:
+      <<: *service-env
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+
+  gateway:
+    image: ${LYRA_REGISTRY:-ghcr.io/universitysjp}/lyra-gateway:${LYRA_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      identity:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
+      playlists:
+        condition: service_healthy
+    environment:
+      <<: *service-env
+      ReverseProxy__Clusters__identity__Destinations__identity__Address: http://identity:5001
+      ReverseProxy__Clusters__catalog__Destinations__catalog__Address: http://catalog:8080
+      ReverseProxy__Clusters__playlists__Destinations__playlists__Address: http://playlists:8080
+    ports:
+      - "127.0.0.1:${LYRA_GATEWAY_PORT:-47822}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+
+volumes:
+  pgdata:
+  rabbitmq-data:
+  redis-data:

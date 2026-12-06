@@ -2,8 +2,15 @@ const { app, BrowserWindow, screen } = require('electron');
 const path = require('node:path');
 const { registerYoutubeIpc } = require('./youtube.cjs');
 const { createAppServer } = require('./server.cjs');
+const {
+  getStatus,
+  registerBackendIpc,
+  startIfEnabled,
+  stop: stopBackend,
+} = require('./backend.cjs');
 
 let appServer;
+let quitting = false;
 
 async function createWindow() {
   // Fit inside the display work area. A fixed 1440x920 window on a 1366x768 screen
@@ -35,6 +42,10 @@ async function createWindow() {
 
 app.whenReady().then(async () => {
   registerYoutubeIpc();
+  registerBackendIpc();
+
+  // Start the local stack without delaying the window; the renderer shows status in Settings.
+  void startIfEnabled();
 
   if (!process.env.LYRA_DEV_URL) {
     appServer = await createAppServer();
@@ -55,6 +66,17 @@ app.on('window-all-closed', () => {
   }
 });
 
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
   appServer?.server.close();
+
+  const current = getStatus();
+  const shouldStop = !quitting && current.hasContainers && !current.keepRunning;
+
+  if (!shouldStop) {
+    return;
+  }
+
+  event.preventDefault();
+  quitting = true;
+  void stopBackend().finally(() => app.quit());
 });

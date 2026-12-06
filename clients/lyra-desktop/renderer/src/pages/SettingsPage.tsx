@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import Banner from '../components/Feedback/Banner';
+import LocalBackendPanel from '../components/Backend/LocalBackendPanel';
 
 import useApi from '../hooks/useApi';
 
@@ -196,6 +197,8 @@ const SettingsPage: React.FC = () => {
 
       <Banner message={error} onDismiss={() => setError(null)} />
       <Banner kind='success' message={notice} onDismiss={() => setNotice(null)} />
+
+      <LocalBackendPanel />
 
       <div className='settings-grid'>
         <section className='settings-panel' aria-busy={loading}>
