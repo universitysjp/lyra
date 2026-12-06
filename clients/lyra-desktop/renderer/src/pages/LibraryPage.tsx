@@ -16,11 +16,27 @@ import { totalSeconds } from '../api/mappers';
 
 /** The listener's own library: everything they have imported on this device. */
 const LibraryPage: React.FC = () => {
-  const { tracks, loading, error, page, pageSize, totalCount, totalPages, goToPage, reload } =
-    useLibrary();
+  const {
+    tracks,
+    loading,
+    error,
+    page,
+    pageSize,
+    totalCount,
+    totalPages,
+    goToPage,
+    reload,
+    refreshLibrary,
+  } = useLibrary();
   const attach = useAttachAudio();
   const { connect, busy: connecting, result: connectResult } = useConnectLocalFiles();
   const bridge = youtubeBridge();
+
+  // Refresh in the background whenever the Library tab is entered. The provider skips the
+  // first load, where its own fetch is already in flight.
+  useEffect(() => {
+    void refreshLibrary();
+  }, [refreshLibrary]);
 
   // Warm the first streamed row so pressing play on it starts immediately.
   useEffect(() => {

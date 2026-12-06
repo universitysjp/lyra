@@ -296,7 +296,11 @@ export const createFakeBackend = (options: FakeBackendOptions = {}): FakeBackend
       const { email, password } = body as { email: string; password: string };
 
       if (users.some((user) => user.email === email)) {
-        return problem(400, 'Validation Failed', 'That email address is already registered.');
+        // Mirrors Identity's registration validation payload (IdentityError[]).
+        return new Response(
+          JSON.stringify([{ code: 'DuplicateEmail', description: 'Email already registered.' }]),
+          { status: 400, headers: { 'content-type': 'application/json' } },
+        );
       }
 
       const user: StoredUser = {
