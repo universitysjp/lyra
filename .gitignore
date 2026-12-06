@@ -26,6 +26,10 @@ TestResults/
 coverage/
 .vs/
 
+# Electron and renderer build output
+release/
+dist/
+
 # Python bytecode from the desktop yt-dlp worker
 __pycache__/
 *.pyc

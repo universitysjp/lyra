@@ -5,11 +5,11 @@
   "description": "Electron shell for the Lyra React client with on-device YouTube Music search and playback.",
   "main": "src/main/index.cjs",
   "scripts": {
-    "dev": "concurrently -k -s first \"bun --cwd renderer run dev\" \"wait-on http://localhost:3000 && cross-env LYRA_DEV_URL=http://localhost:3000 electron .\"",
+    "dev": "concurrently -k -s first \"bun run --cwd=renderer dev\" \"wait-on http://localhost:3000 && cross-env LYRA_DEV_URL=http://localhost:3000 electron .\"",
     "start": "electron .",
-    "build:renderer": "bun --cwd renderer run build",
+    "build:renderer": "bun run --cwd=renderer build",
     "build": "bun run build:renderer && electron-builder",
-    "check": "node --check src/main/index.cjs && node --check src/main/server.cjs && node --check src/main/youtube.cjs && node --check src/preload.cjs && bun --cwd renderer run check"
+    "check": "node --check src/main/index.cjs && node --check src/main/server.cjs && node --check src/main/youtube.cjs && node --check src/preload.cjs && bun run --cwd=renderer check"
   },
   "build": {
     "appId": "app.lyra.desktop",
