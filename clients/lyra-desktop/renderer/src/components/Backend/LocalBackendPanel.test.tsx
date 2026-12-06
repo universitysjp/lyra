@@ -16,6 +16,8 @@ const stopped: LocalBackendStatus = {
   gatewayUrl: null,
   message: null,
   error: null,
+  desktopVersion: '0.1.0',
+  backendImageTag: 'dev',
 };
 
 const running: LocalBackendStatus = {
@@ -52,6 +54,10 @@ describe('LocalBackendPanel', () => {
     expect(start).toHaveBeenCalledOnce();
     expect(await screen.findByText('Running')).toBeInTheDocument();
     expect(screen.getByText(/http:\/\/127\.0\.0\.1:47822/)).toBeInTheDocument();
+    expect(screen.getByText('Desktop version')).toBeInTheDocument();
+    expect(screen.getByText('0.1.0')).toBeInTheDocument();
+    expect(screen.getByText('Backend image')).toBeInTheDocument();
+    expect(screen.getByText('dev')).toBeInTheDocument();
   });
 
   it('stops a running backend', async () => {
@@ -109,5 +115,7 @@ describe('LocalBackendPanel', () => {
     render(<LocalBackendPanel />);
 
     expect(screen.queryByText('Local backend')).not.toBeInTheDocument();
+    expect(screen.queryByText('Desktop version')).not.toBeInTheDocument();
+    expect(screen.queryByText('Backend image')).not.toBeInTheDocument();
   });
 });

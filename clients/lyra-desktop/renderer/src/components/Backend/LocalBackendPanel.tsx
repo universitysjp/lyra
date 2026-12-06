@@ -113,6 +113,19 @@ const LocalBackendPanel: React.FC<IProps> = ({ compact = false }) => {
       )}
 
       {!compact && (
+        <dl className='backend-versions'>
+          <div>
+            <dt className='muted small'>Desktop version</dt>
+            <dd className='small'>{status?.desktopVersion ?? 'Checking'}</dd>
+          </div>
+          <div>
+            <dt className='muted small'>Backend image</dt>
+            <dd className='small'>{status?.backendImageTag ?? 'Checking'}</dd>
+          </div>
+        </dl>
+      )}
+
+      {!compact && (
         <p className='muted small'>
           Docker Desktop must be running. A source checkout builds the images on first start; a
           packaged app pulls images matching its version. Your library stays in Docker volumes.

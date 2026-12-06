@@ -1762,6 +1762,24 @@ body.player-hidden .lyrics-panel {
   font-size: 0.8rem;
 }
 
+.backend-versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 0;
+}
+
+.backend-versions div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.backend-versions dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .settings-state {
   display: flex;
   align-items: center;

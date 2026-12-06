@@ -299,6 +299,12 @@ Contributions are welcome. Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) befo
 
 Every push to `main` and every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml): the backend is restored, built with warnings as errors, and tested (the PostgreSQL integration tests use Testcontainers); the React client and the desktop renderer are checked, tested, and built; the unpacked desktop package is produced; and every backend Docker image is built from the shared Dockerfile.
 
+CI caches NuGet and Bun dependencies and retains test results and the unpacked desktop build as
+workflow artifacts for 14 days. The desktop release workflow supports `v<semver>` tags and manual
+dispatch for an existing tag; releases include `SHA256SUMS.txt` and prerelease tags stay marked
+as prereleases. Builds are unsigned until real signing credentials are configured, so macOS
+Gatekeeper and Windows SmartScreen may warn.
+
 Pushing a `v<semver>` tag runs [`.github/workflows/release.yml`](.github/workflows/release.yml). It stamps the tag version into the desktop packages, builds unsigned macOS (arm64 and x64), Windows (x64), and Linux (x64) installers, publishes multi-arch backend images to GHCR with the same version, and attaches the installers to the GitHub release. macOS signing and notarization are not configured yet, so Gatekeeper will warn until signing credentials are added.
 
 ## Documentation
