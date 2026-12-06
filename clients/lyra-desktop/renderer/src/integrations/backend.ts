@@ -11,6 +11,8 @@ export interface LocalBackendStatus {
   gatewayUrl: string | null;
   message: string | null;
   error: string | null;
+  desktopVersion: string;
+  backendImageTag: string;
 }
 
 export interface LyraDesktopBackend {

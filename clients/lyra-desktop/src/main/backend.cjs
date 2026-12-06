@@ -19,6 +19,8 @@ let status = {
   gatewayUrl: null,
   message: null,
   error: null,
+  desktopVersion: app.getVersion(),
+  backendImageTag: imageTag(),
 };
 let operation = null;
 let composeCommandPromise = null;

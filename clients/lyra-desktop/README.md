@@ -15,7 +15,9 @@ clients/lyra-desktop/
   src/main/youtube.cjs      YouTube Music search/lyrics + on-device audio resolution
   src/main/backend.cjs      Docker stack lifecycle + status IPC
   src/main/backend-env.cjs  Per-install secrets, signing key, compose env
+  src/main/single-instance.cjs  Single-instance lock and window focus
   src/preload.cjs           contextBridge API
+  assets/icons/             Lyra SVG, PNG, ICO, and ICNS app icons
   backend/                  Desktop-owned compose stack + image Dockerfile
   scripts/backend.cjs       CLI for the same stack during development
   renderer/                 Standalone React app (Vite+)
@@ -56,6 +58,11 @@ This builds the React renderer and packages the Electron app with `electron-buil
 `LYRA_GATEWAY_URL` (default `http://localhost:5000`), so login, import, enrichment and RAG work
 exactly as they do in the web client.
 
+Lyra allows only one desktop process. Launching it again restores and focuses the existing window;
+closing the last window continues to follow the platform behavior (the app stays active on macOS).
+Settings → Local backend shows the desktop version and the backend image tag used by that install.
+These desktop-only details and controls are omitted when the renderer is opened in a regular browser.
+
 ## Local backend
 
 Settings → **Local backend** (also shown on the login screen) starts the real Lyra stack in Docker on this computer. The main
@@ -94,9 +101,14 @@ enrichment still work. You can also set `LYRA_REGISTRY`, `LYRA_IMAGE_TAG`, and
 
 A `v<semver>` tag runs `.github/workflows/release.yml`. It builds macOS (arm64/x64), Windows
 (x64), and Linux (x64) packages with the tag version, pushes multi-arch backend images to GHCR,
-and attaches the installers to the GitHub release. Make the `lyra-*` GHCR packages public once in
-the package settings; otherwise local backend start cannot pull them without a login. Builds are unsigned until signing credentials
-are configured, so macOS Gatekeeper and Windows SmartScreen will warn.
+and attaches the installers and `SHA256SUMS.txt` to the GitHub release. Prerelease versions remain
+marked as prereleases. The workflow can also be dispatched manually with an existing `v<semver>`
+tag; rerunning it uploads/replaces matching assets on that tag's release rather than creating a
+duplicate release.
+
+Make the `lyra-*` GHCR packages public once in the package settings; otherwise local backend start
+cannot pull them anonymously. Builds are unsigned until real signing credentials are configured;
+macOS Gatekeeper and Windows SmartScreen will warn. Signing is not simulated or bypassed.
 
 ## YouTube Music
 

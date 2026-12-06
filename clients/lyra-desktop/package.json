@@ -17,7 +17,8 @@
     "start": "electron .",
     "build:renderer": "bun run --cwd=renderer build",
     "build": "bun run build:renderer && electron-builder",
-    "check": "node --check src/main/index.cjs && node --check src/main/server.cjs && node --check src/main/youtube.cjs && node --check src/main/backend.cjs && node --check src/main/backend-env.cjs && node --check scripts/backend.cjs && node --check src/preload.cjs && bun run --cwd=renderer check",
+    "check": "node --check src/main/index.cjs && node --check src/main/single-instance.cjs && node --check src/main/server.cjs && node --check src/main/youtube.cjs && node --check src/main/backend.cjs && node --check src/main/backend-env.cjs && node --check scripts/backend.cjs && node --check src/preload.cjs && bun run --cwd=renderer check",
+    "test:main": "node --test src/main/*.test.cjs",
     "backend:up": "node scripts/backend.cjs up",
     "backend:down": "node scripts/backend.cjs down",
     "backend:logs": "node scripts/backend.cjs logs",
@@ -31,6 +32,7 @@
     },
     "files": [
       "src/**/*",
+      "assets/icons/lyra.png",
       "package.json"
     ],
     "extraResources": [
@@ -57,6 +59,7 @@
     ],
     "artifactName": "Lyra-${version}-${os}-${arch}.${ext}",
     "mac": {
+      "icon": "assets/icons/lyra.icns",
       "category": "public.app-category.music",
       "target": [
         "dmg",
@@ -64,11 +67,13 @@
       ]
     },
     "win": {
+      "icon": "assets/icons/lyra.ico",
       "target": [
         "nsis"
       ]
     },
     "linux": {
+      "icon": "assets/icons/lyra.png",
       "category": "AudioVideo",
       "target": [
         "AppImage",
