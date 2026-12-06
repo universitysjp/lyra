@@ -106,6 +106,8 @@ app.MapJwksEndpoints();
 app.MapAuthEndpoints();
 app.MapAiConnectionEndpoints();
 app.MapGrpcService<UserAiConnectionGrpcService>();
+app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
+app.MapGet("/health/ready", () => Results.Ok(new { status = "ready" }));
 
 if (app.Environment.IsDevelopment())
 {

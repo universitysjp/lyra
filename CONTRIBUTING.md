@@ -78,6 +78,7 @@ Enrichment.Worker: retry LRCLIB lookups with exponential backoff
   dotnet build Lyra.slnx
   dotnet test Lyra.slnx
   ```
+  Use `dotnet test Lyra.slnx` to run the complete backend test suite.
 
 ## Pull Request Process
 

@@ -70,6 +70,8 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapReverseProxy();
+app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
+app.MapGet("/health/ready", () => Results.Ok(new { status = "ready" }));
 
 app.Run();
 

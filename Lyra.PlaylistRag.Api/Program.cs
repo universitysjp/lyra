@@ -256,6 +256,8 @@ app.MapGet("/api/playlists/ping", (ClaimsPrincipal user) =>
 .WithSummary("Echo authenticated user ID to verify token propagation");
 
 app.MapPlaylistEndpoints();
+app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
+app.MapGet("/health/ready", () => Results.Ok(new { status = "ready" }));
 
 app.Run();
 

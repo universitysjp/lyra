@@ -130,6 +130,8 @@ app.UseAuthorization();
 // 9. Endpoint registration
 app.MapTrackEndpoints();
 app.MapEnrichmentEndpoints();
+app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
+app.MapGet("/health/ready", () => Results.Ok(new { status = "ready" }));
 
 app.Run();
 
