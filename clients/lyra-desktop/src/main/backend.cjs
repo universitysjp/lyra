@@ -105,7 +105,7 @@ function run(command, args, { timeoutMs, onOutput } = {}) {
 
     const forward = (chunk) => {
       const text = String(chunk);
-      stdout += text;
+      stdout = (stdout + text).slice(-16_384);
 
       if (onOutput) {
         onOutput(text);
@@ -115,7 +115,7 @@ function run(command, args, { timeoutMs, onOutput } = {}) {
     child.stdout.on('data', forward);
     child.stderr.on('data', (chunk) => {
       const text = String(chunk);
-      stderr += text;
+      stderr = (stderr + text).slice(-16_384);
 
       if (onOutput) {
         onOutput(text);
