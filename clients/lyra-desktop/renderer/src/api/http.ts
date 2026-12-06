@@ -7,32 +7,161 @@ export interface ProblemDetails {
   title?: string;
   detail?: string;
   status?: number;
+  errors?: Record<string, string[]>;
+}
+
+export interface ValidationIssue {
+  field: 'email' | 'password' | 'general';
+  message: string;
 }
 
 const STATUS_MESSAGES: Record<number, string> = {
-  400: 'The request was rejected.',
+  400: 'The request was rejected. Check the highlighted fields.',
   401: 'You are not signed in.',
   403: 'You are not allowed to do that.',
   404: 'Not found.',
   409: 'That resource already exists.',
-  423: 'Too many failed attempts, try again later.',
-  429: 'Rate limited by the gateway, slow down.',
+  423: 'Too many failed attempts. Try again in 15 minutes.',
+  429: 'Too many attempts. Wait a moment and try again.',
   500: 'The backend failed to handle the request.',
   502: 'The gateway could not reach the service.',
   503: 'The backend is unavailable.',
 };
 
+const fieldForIdentityCode = (code: string): ValidationIssue['field'] => {
+  switch (code) {
+    case 'DuplicateEmail':
+    case 'DuplicateUserName':
+    case 'InvalidEmail':
+      return 'email';
+    case 'PasswordTooShort':
+    case 'PasswordRequiresDigit':
+    case 'PasswordRequiresLower':
+    case 'PasswordRequiresUpper':
+    case 'PasswordRequiresNonAlphanumeric':
+    case 'PasswordRequiresUniqueChars':
+    case 'PasswordMismatch':
+      return 'password';
+    default:
+      return 'general';
+  }
+};
+
+const friendlyIdentityMessage = (code: string, description: string): string => {
+  switch (code) {
+    case 'DuplicateEmail':
+    case 'DuplicateUserName':
+      return 'An account with this email already exists. Sign in instead.';
+    case 'InvalidEmail':
+      return 'Enter a valid email address.';
+    case 'PasswordTooShort':
+      return 'Use at least 8 characters.';
+    case 'PasswordRequiresDigit':
+      return 'Add at least one number.';
+    case 'PasswordRequiresLower':
+      return 'Add at least one lowercase letter.';
+    case 'PasswordRequiresUpper':
+      return 'Add at least one uppercase letter.';
+    case 'PasswordRequiresNonAlphanumeric':
+      return 'Add at least one symbol.';
+    case 'PasswordMismatch':
+      return 'The passwords do not match.';
+    default:
+      return description.trim() || 'Check this value.';
+  }
+};
+
+const normalizeField = (key: string): ValidationIssue['field'] => {
+  const normalized = key.trim().toLowerCase();
+
+  if (normalized === 'email' || normalized.endsWith('email')) {
+    return 'email';
+  }
+
+  if (normalized === 'password' || normalized.includes('password')) {
+    return 'password';
+  }
+
+  return 'general';
+};
+
+const parseValidationIssues = (payload: unknown): ValidationIssue[] => {
+  const issues: ValidationIssue[] = [];
+
+  if (Array.isArray(payload)) {
+    for (const item of payload) {
+      if (!item || typeof item !== 'object') {
+        continue;
+      }
+
+      const record = item as { code?: unknown; description?: unknown };
+      const code = typeof record.code === 'string' ? record.code : '';
+      const description = typeof record.description === 'string' ? record.description : '';
+
+      if (!description.trim()) {
+        continue;
+      }
+
+      issues.push({
+        field: fieldForIdentityCode(code),
+        message: friendlyIdentityMessage(code, description),
+      });
+    }
+  } else if (payload && typeof payload === 'object' && 'errors' in payload) {
+    const errors = (payload as { errors?: unknown }).errors;
+
+    if (errors && typeof errors === 'object') {
+      for (const [key, value] of Object.entries(errors as Record<string, unknown>)) {
+        const messages = Array.isArray(value) ? value : [value];
+
+        for (const message of messages) {
+          if (typeof message === 'string' && message.trim()) {
+            issues.push({
+              field: normalizeField(key),
+              message: friendlyIdentityMessage('', message),
+            });
+          }
+        }
+      }
+    }
+  }
+
+  const seen = new Set<string>();
+
+  return issues.filter((issue) => {
+    const key = `${issue.field}:${issue.message}`;
+
+    if (seen.has(key)) {
+      return false;
+    }
+
+    seen.add(key);
+
+    return true;
+  });
+};
+
+const isProblemDetails = (value: unknown): value is ProblemDetails =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
 export class ApiError extends Error {
   readonly status: number;
   readonly title?: string;
   readonly detail?: string;
+  readonly validationIssues: ValidationIssue[];
 
-  constructor(status: number, message: string, problem?: ProblemDetails) {
+  constructor(
+    status: number,
+    message: string,
+    problem?: ProblemDetails,
+    validationIssues: ValidationIssue[] = [],
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.title = problem?.title;
     this.detail = problem?.detail;
+    this.validationIssues = validationIssues;
   }
 }
 
@@ -64,7 +193,7 @@ export interface LyraClient {
   stream(path: string, options?: { signal?: AbortSignal }): Promise<Response>;
 }
 
-const readProblem = async (response: Response): Promise<ProblemDetails | null> => {
+const readProblem = async (response: Response): Promise<unknown> => {
   const contentType = response.headers.get('content-type') ?? '';
 
   if (!contentType.includes('json')) {
@@ -72,20 +201,23 @@ const readProblem = async (response: Response): Promise<ProblemDetails | null> =
   }
 
   try {
-    return (await response.json()) as ProblemDetails;
+    return await response.json();
   } catch {
     return null;
   }
 };
 
-const toError = (response: Response, problem: ProblemDetails | null): ApiError => {
+const toError = (response: Response, payload: unknown): ApiError => {
+  const issues = parseValidationIssues(payload);
+  const problem = isProblemDetails(payload) ? payload : undefined;
   const message =
     problem?.detail?.trim() ||
     problem?.title?.trim() ||
+    issues[0]?.message ||
     STATUS_MESSAGES[response.status] ||
     `Request failed with status ${response.status}.`;
 
-  return new ApiError(response.status, message, problem ?? undefined);
+  return new ApiError(response.status, message, problem, issues);
 };
 
 /**

@@ -28,8 +28,12 @@ export interface ILibraryContext {
   enrichment: EnrichmentProgress | null;
   goToPage: (page: number) => void;
   reload: () => void;
+  /** Re-fetches the current library page without clearing the visible rows. */
+  refreshLibrary: () => Promise<void>;
   /** Loads the whole library once (max page size) so the album grid can group it. */
   loadAlbums: () => Promise<IAlbumGroup[]>;
+  /** Re-fetches the album projection every time the Albums view is entered. */
+  refreshAlbums: () => Promise<IAlbumGroup[]>;
   importTracks: (
     items: TrackMetadataItem[],
   ) => Promise<{ submitted: number; imported: number; duplicates: number } | null>;
@@ -51,7 +55,9 @@ const LibraryContext = createContext<ILibraryContext>({
   enrichment: null,
   goToPage: () => undefined,
   reload: () => undefined,
+  refreshLibrary: async () => undefined,
   loadAlbums: async () => [],
+  refreshAlbums: async () => [],
   importTracks: async () => null,
   attachAudio: () => undefined,
 });

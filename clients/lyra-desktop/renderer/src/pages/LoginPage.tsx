@@ -10,31 +10,74 @@ const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /** Sign in or create an account. */
 const LoginPage: React.FC = () => {
-  const { status, login, register, busy, error, dismissError } = useAuth();
+  const { status, login, register, busy, error, validationIssues, dismissError } = useAuth();
   const navigate = useNavigate();
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [localError, setLocalError] = useState<string | null>(null);
+  const [localEmailError, setLocalEmailError] = useState<string | null>(null);
+  const [localPasswordErrors, setLocalPasswordErrors] = useState<string[]>([]);
 
   if (status === 'authenticated') {
     return <Navigate to='/library' replace />;
   }
 
+  const backendEmailError = validationIssues.find((issue) => issue.field === 'email')?.message;
+  const backendPasswordErrors = validationIssues
+    .filter((issue) => issue.field === 'password')
+    .map((issue) => issue.message);
+  const backendGeneralError = validationIssues.find((issue) => issue.field === 'general')?.message;
+  const emailError = localEmailError ?? backendEmailError ?? null;
+  const passwordErrors =
+    localPasswordErrors.length > 0 ? localPasswordErrors : backendPasswordErrors;
+  const bannerMessage =
+    localError ?? backendGeneralError ?? (emailError || passwordErrors.length > 0 ? null : error);
+
+  const clearErrors = (): void => {
+    setLocalError(null);
+    setLocalEmailError(null);
+    setLocalPasswordErrors([]);
+    dismissError();
+  };
+
   const submit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
-    setLocalError(null);
-    dismissError();
+    clearErrors();
 
     if (!EMAIL_PATTERN.test(email.trim())) {
-      setLocalError('Enter a valid email address.');
+      setLocalEmailError('Enter a valid email address.');
 
       return;
     }
 
-    if (password.length < 8) {
-      setLocalError('Use a password with at least 8 characters.');
+    if (mode === 'register') {
+      const problems: string[] = [];
+
+      if (password.length < 8) {
+        problems.push('Use at least 8 characters.');
+      }
+
+      if (!/[A-Z]/.test(password)) {
+        problems.push('Add at least one uppercase letter.');
+      }
+
+      if (!/[a-z]/.test(password)) {
+        problems.push('Add at least one lowercase letter.');
+      }
+
+      if (!/[0-9]/.test(password)) {
+        problems.push('Add at least one number.');
+      }
+
+      if (problems.length > 0) {
+        setLocalPasswordErrors(problems);
+
+        return;
+      }
+    } else if (password.length === 0) {
+      setLocalPasswordErrors(['Enter your password.']);
 
       return;
     }
@@ -116,7 +159,7 @@ const LoginPage: React.FC = () => {
               className={mode === 'login' ? 'tab active' : 'tab'}
               onClick={() => {
                 setMode('login');
-                setLocalError(null);
+                clearErrors();
               }}
             >
               Sign in
@@ -128,7 +171,7 @@ const LoginPage: React.FC = () => {
               className={mode === 'register' ? 'tab active' : 'tab'}
               onClick={() => {
                 setMode('register');
-                setLocalError(null);
+                clearErrors();
               }}
             >
               Create account
@@ -136,7 +179,7 @@ const LoginPage: React.FC = () => {
           </div>
 
           <form className='auth-form' noValidate onSubmit={(event) => void submit(event)}>
-            <label className='field'>
+            <label className={emailError ? 'field field-invalid' : 'field'}>
               <span>Email</span>
               <input
                 type='email'
@@ -144,23 +187,62 @@ const LoginPage: React.FC = () => {
                 autoComplete='username'
                 value={email}
                 placeholder='you@example.com'
-                onChange={(event) => setEmail(event.target.value)}
+                aria-label='Email'
+                aria-invalid={emailError ? true : undefined}
+                aria-describedby={emailError ? 'auth-email-error' : undefined}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  setLocalEmailError(null);
+
+                  if (backendEmailError) {
+                    dismissError();
+                  }
+                }}
               />
+              {emailError && (
+                <span id='auth-email-error' className='field-error' role='alert'>
+                  {emailError}
+                </span>
+              )}
             </label>
 
-            <label className='field'>
+            <label className={passwordErrors.length > 0 ? 'field field-invalid' : 'field'}>
               <span>Password</span>
               <input
                 type='password'
                 name='password'
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 value={password}
-                placeholder='At least 8 characters'
-                onChange={(event) => setPassword(event.target.value)}
+                placeholder={mode === 'register' ? 'At least 8 characters' : 'Your password'}
+                aria-label='Password'
+                aria-invalid={passwordErrors.length > 0 ? true : undefined}
+                aria-describedby={
+                  passwordErrors.length > 0 ? 'auth-password-error' : 'auth-password-hint'
+                }
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  setLocalPasswordErrors([]);
+
+                  if (backendPasswordErrors.length > 0) {
+                    dismissError();
+                  }
+                }}
               />
+              {mode === 'register' && passwordErrors.length === 0 && (
+                <span id='auth-password-hint' className='auth-hint'>
+                  8+ characters · one uppercase · one lowercase · one number
+                </span>
+              )}
+              {passwordErrors.length > 0 && (
+                <ul id='auth-password-error' className='field-error-list' role='alert'>
+                  {passwordErrors.map((problem, index) => (
+                    <li key={`${problem}-${index}`}>{problem}</li>
+                  ))}
+                </ul>
+              )}
             </label>
 
-            <Banner message={localError ?? error} onDismiss={dismissError} />
+            <Banner message={bannerMessage} onDismiss={clearErrors} />
 
             <button type='submit' className='btn btn-primary auth-submit' disabled={busy}>
               <span className='material-symbols-outlined' aria-hidden='true'>

@@ -18,7 +18,7 @@ import type { IAlbumGroup, ITrack } from '../types/types';
 /** One album: artwork, actions and its tracks. */
 const AlbumPage: React.FC = () => {
   const { id } = useParams();
-  const { albums, loadAlbums } = useLibrary();
+  const { albums, refreshAlbums } = useLibrary();
   const { currentTrack, currentState, playTrack, toggleTrack } = useTrack();
   const attach = useAttachAudio();
 
@@ -37,10 +37,10 @@ const AlbumPage: React.FC = () => {
 
     widened.current = true;
 
-    void loadAlbums()
+    void refreshAlbums()
       .then(setLoaded)
       .catch((caught: unknown) => setError(describeError(caught)));
-  }, [loadAlbums]);
+  }, [refreshAlbums]);
 
   const album = loaded.find((item) => item.id === decodeURIComponent(id ?? ''));
 

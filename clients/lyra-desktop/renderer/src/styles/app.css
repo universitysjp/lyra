@@ -2665,3 +2665,32 @@ input[type='checkbox'] {
   accent-color: var(--accent);
   cursor: pointer;
 }
+
+.field-invalid input {
+  border-color: rgba(255, 122, 122, 0.65);
+}
+
+.field-error {
+  display: block;
+  margin-top: 6px;
+  color: #ffb0a8;
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.field-error-list {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  color: #ffb0a8;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  list-style: disc;
+}
+
+.auth-hint {
+  display: block;
+  margin-top: 6px;
+  color: var(--faint);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}

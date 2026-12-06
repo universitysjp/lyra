@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { describeError } from '../api/errors';
+import { ApiError } from '../api/http';
 import AuthContext from '../contexts/AuthContext';
 import type { AuthStatus, IAuthContext } from '../contexts/AuthContext';
+import type { ValidationIssue } from '../api/http';
 import type { Session } from '../api/session';
 
 // hooks
@@ -23,6 +25,7 @@ const AuthProvider: React.FC<IProps> = ({ children }) => {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [session, setSession] = useState<Session | null>(client.session());
   const [error, setError] = useState<string | null>(null);
+  const [validationIssues, setValidationIssues] = useState<ValidationIssue[]>([]);
   const [busy, setBusy] = useState<boolean>(false);
 
   useEffect(() => {
@@ -69,6 +72,7 @@ const AuthProvider: React.FC<IProps> = ({ children }) => {
   const run = useCallback(async (action: () => Promise<Session>): Promise<boolean> => {
     setBusy(true);
     setError(null);
+    setValidationIssues([]);
 
     try {
       const issued = await action();
@@ -79,6 +83,7 @@ const AuthProvider: React.FC<IProps> = ({ children }) => {
       return true;
     } catch (caught) {
       setError(describeError(caught));
+      setValidationIssues(caught instanceof ApiError ? caught.validationIssues : []);
       setStatus('anonymous');
 
       return false;
@@ -104,6 +109,7 @@ const AuthProvider: React.FC<IProps> = ({ children }) => {
       setError(describeError(caught));
     } finally {
       setSession(null);
+      setValidationIssues([]);
       setStatus('anonymous');
     }
   }, [auth]);
@@ -113,14 +119,18 @@ const AuthProvider: React.FC<IProps> = ({ children }) => {
       status,
       session,
       error,
+      validationIssues,
       busy,
       expiresAt: session?.expiresAt ?? 0,
       login,
       register,
       logout,
-      dismissError: () => setError(null),
+      dismissError: () => {
+        setError(null);
+        setValidationIssues([]);
+      },
     }),
-    [status, session, error, busy, login, register, logout],
+    [status, session, error, validationIssues, busy, login, register, logout],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;
