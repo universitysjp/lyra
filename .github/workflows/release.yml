@@ -189,17 +189,35 @@ jobs:
       - name: List release files
         run: ls -lh artifacts
 
+      - name: Determine the release channel
+        id: channel
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          if [[ "$VERSION" == *-* ]]; then
+            echo "flags=--prerelease" >> "$GITHUB_OUTPUT"
+          else
+            echo "flags=" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ steps.channel.outputs.flags }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" artifacts/* --clobber
+
+            if [[ -n "$PRERELEASE" ]]; then
+              gh release edit "$TAG" $PRERELEASE
+            fi
           else
             gh release create "$TAG" artifacts/* \
               --title "Lyra $VERSION" \
-              --generate-notes
+              --generate-notes \
+              $PRERELEASE
           fi

@@ -1,0 +1,2 @@
+# Keep shell scripts usable inside Linux containers, including Windows checkouts.
+*.sh text eol=lf
