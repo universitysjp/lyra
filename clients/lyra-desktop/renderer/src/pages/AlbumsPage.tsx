@@ -13,7 +13,7 @@ import type { IAlbumGroup } from '../types/types';
 
 /** Album grid grouped from the tracks in the library. */
 const AlbumsPage: React.FC = () => {
-  const { albums, loadAlbums } = useLibrary();
+  const { albums, refreshAlbums } = useLibrary();
 
   const [groups, setGroups] = useState<IAlbumGroup[]>(albums);
   const [error, setError] = useState<string | null>(null);
@@ -26,10 +26,10 @@ const AlbumsPage: React.FC = () => {
 
     started.current = true;
 
-    void loadAlbums()
+    void refreshAlbums()
       .then(setGroups)
       .catch((caught: unknown) => setError(describeError(caught)));
-  }, [loadAlbums]);
+  }, [refreshAlbums]);
 
   return (
     <div className='page albums-page no-select'>

@@ -43,6 +43,9 @@ const LibraryProvider: React.FC<IProps> = ({ children }) => {
   const [revision, setRevision] = useState<number>(0);
   const [albumsLoaded, setAlbumsLoaded] = useState<boolean>(false);
   const pendingEnrichment = useRef<string[]>([]);
+  const hasLoadedOnce = useRef<boolean>(false);
+  const pageRef = useRef<number>(page);
+  pageRef.current = page;
 
   // Attaching a local file changes which rows are playable without touching the backend.
   const audioVersion = useLocalAudioVersion();
@@ -56,6 +59,7 @@ const LibraryProvider: React.FC<IProps> = ({ children }) => {
       setLastImport(null);
       setEnrichment(null);
       pendingEnrichment.current = [];
+      hasLoadedOnce.current = false;
       setPage(1);
     }
   }, [status]);
@@ -76,6 +80,7 @@ const LibraryProvider: React.FC<IProps> = ({ children }) => {
         setDtos(result.items);
         setTotalCount(result.totalCount);
         setPage(result.page);
+        hasLoadedOnce.current = true;
       })
       .catch((caught: unknown) => setError(describeError(caught)))
       .finally(() => {
@@ -286,6 +291,40 @@ const LibraryProvider: React.FC<IProps> = ({ children }) => {
     return groupByAlbum(withLocalAudio(toTracks(result.items)));
   }, [albums, albumsLoaded, catalog]);
 
+  // Entering the Library tab should show current data. It refreshes in place rather than
+  // flipping the page to a skeleton, and skips the very first load because the provider
+  // effect below is already fetching it.
+  const refreshLibrary = useCallback(async (): Promise<void> => {
+    if (status !== 'authenticated' || !hasLoadedOnce.current) {
+      return;
+    }
+
+    try {
+      const result = await catalog.listTracks(pageRef.current, LIBRARY_PAGE_SIZE);
+
+      setDtos(result.items);
+      setTotalCount(result.totalCount);
+      setPage(result.page);
+    } catch (caught: unknown) {
+      setError(describeError(caught));
+    }
+  }, [catalog, status]);
+
+  // The Albums view always re-reads its projection on entry; the cached grid stays visible
+  // until the fresh response arrives.
+  const refreshAlbums = useCallback(async (): Promise<IAlbumGroup[]> => {
+    if (status !== 'authenticated') {
+      return [];
+    }
+
+    const result = await catalog.listTracks(1, ALBUM_PAGE_SIZE);
+
+    setAlbumDtos(result.items);
+    setAlbumsLoaded(true);
+
+    return groupByAlbum(withLocalAudio(toTracks(result.items)));
+  }, [catalog, status]);
+
   const importTracks = useCallback(
     async (items: TrackMetadataItem[]) => {
       if (items.length === 0) {
@@ -353,7 +392,9 @@ const LibraryProvider: React.FC<IProps> = ({ children }) => {
         setAlbumsLoaded(false);
         setRevision((current) => current + 1);
       },
+      refreshLibrary,
       loadAlbums,
+      refreshAlbums,
       importTracks,
       attachAudio,
     }),
@@ -368,7 +409,9 @@ const LibraryProvider: React.FC<IProps> = ({ children }) => {
       error,
       lastImport,
       enrichment,
+      refreshLibrary,
       loadAlbums,
+      refreshAlbums,
       importTracks,
       attachAudio,
     ],

@@ -117,6 +117,12 @@ After a batch import the renderer subscribes to `GET /api/catalog/enrichment/str
 is SSE; a one-shot `POST /api/catalog/tracks/enrichment-status` reconciliation runs after an import
 or reconnect so tracks that finished before the connection opened are still counted.
 
+## Navigation and account feedback
+
+Entering **Library** or **Albums** re-fetches that view in place; the cached grid or page stays visible until the fresh response arrives. The album projection is refreshed on every Albums/Album entry, and the library page refresh is skipped only for the very first load where the provider fetch is already in flight.
+
+Registration validates the password policy before calling Identity: at least 8 characters, one uppercase letter, one lowercase letter, and one number. Identity's validation payload is mapped to inline email/password errors, including "account already exists", duplicate email, and the individual password requirements. General failures (rate limit, lockout, gateway unreachable) stay in the banner.
+
 ## Licensing
 
 `ytmusic-api` is GPL-3.0. Distributing the desktop app with it makes the combined desktop app

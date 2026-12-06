@@ -56,7 +56,7 @@ describe('auth api against the fake gateway', () => {
     await auth.register('solo@example.com', 'AnotherPassword!');
 
     await expect(auth.register('solo@example.com', 'AnotherPassword!')).rejects.toThrow(
-      /already registered/,
+      /already exists/,
     );
   });
 

@@ -120,7 +120,7 @@ describe('createLyraClient.request', () => {
   it('falls back to a status message when the error body is not json', async () => {
     const { client } = setup(() => new Response('rate limited', { status: 429 }));
 
-    await expect(client.request('/api/catalog/tracks')).rejects.toThrow(/Rate limited/);
+    await expect(client.request('/api/catalog/tracks')).rejects.toThrow(/Too many attempts/);
   });
 
   it('treats 204 responses as no content', async () => {

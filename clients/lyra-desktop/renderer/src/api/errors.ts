@@ -3,7 +3,9 @@ import { ApiError } from './http';
 /** Human readable failure text for the UI, derived from problem+json where available. */
 export const describeError = (error: unknown): string => {
   if (error instanceof ApiError) {
-    return error.message;
+    const messages = [...new Set(error.validationIssues.map((issue) => issue.message))];
+
+    return messages.length > 0 ? messages.join(' ') : error.message;
   }
 
   if (error instanceof TypeError) {
