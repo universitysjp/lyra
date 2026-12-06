@@ -1,0 +1,19 @@
+# Keep the build context to source and project files only.
+.git
+.github
+.idea
+.junie
+skills
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/release
+**/coverage
+**/TestResults
+**/.env
+**/.env.*
+!**/.env.example
+clients/lyra-desktop/.backend
+clients/lyra-desktop/renderer/dist
+release

@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `2026-12-06` — Added a shared container image definition for every Lyra service (`clients/lyra-desktop/backend/Dockerfile`, built with a `PROJECT` argument) and a root `.dockerignore`. Why: the desktop app needs versioned backend images, and one Dockerfile keeps the five services consistent. Docs: `CHANGELOG.md`. Confirmed: owner.
+
 - `2026-12-06` — The desktop client now refreshes the library page and album projection in place whenever the Library or Albums view is entered, keeping the existing rows visible until the new response arrives. Registration now validates the password policy (8+ characters, uppercase, lowercase, number) before calling Identity and maps Identity’s validation payload to field-level email/password messages, including duplicate-email and weak-password errors. Added `TabRefresh` and login error tests; 162 renderer tests pass. Docs: `clients/lyra-desktop/README.md`, `CHANGELOG.md`. Confirmed: owner.
 
 - `2026-12-06` — Added pinned Bun 1.4.5 CI coverage for `lyra-desktop`, including renderer checks and tests, added simple liveness/readiness endpoints to web services, and documented the complete backend test command. Electron release and coverage output paths are now ignored.
