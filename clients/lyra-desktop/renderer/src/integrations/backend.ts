@@ -6,6 +6,7 @@ export interface LocalBackendStatus {
   state: LocalBackendState;
   enabled: boolean;
   keepRunning: boolean;
+  hasContainers: boolean;
   port: number;
   gatewayUrl: string | null;
   message: string | null;

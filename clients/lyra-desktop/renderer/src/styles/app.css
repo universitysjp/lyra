@@ -1739,6 +1739,11 @@ body.player-hidden .lyrics-panel {
   margin-bottom: 18px;
 }
 
+.desktop-backend.compact {
+  gap: 12px;
+  padding: 16px;
+}
+
 .desktop-backend .settings-state {
   align-items: flex-start;
 }

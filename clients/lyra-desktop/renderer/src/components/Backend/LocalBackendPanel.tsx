@@ -11,11 +11,16 @@ const STATE_LABEL: Record<LocalBackendState, string> = {
   error: 'Needs attention',
 };
 
+interface IProps {
+  /** Smaller form used on the login screen, before Settings is reachable. */
+  compact?: boolean;
+}
+
 /**
  * Starts and stops the optional all-in-one local backend stack. The real service topology
  * runs in Docker, so the renderer only ever talks to the gateway over loopback.
  */
-const LocalBackendPanel: React.FC = () => {
+const LocalBackendPanel: React.FC<IProps> = ({ compact = false }) => {
   const { available, status, pending, error, start, stop, setEnabled, setKeepRunning } =
     useLocalBackend();
 
@@ -26,10 +31,16 @@ const LocalBackendPanel: React.FC = () => {
   const state = status?.state ?? 'stopped';
   const running = state === 'running';
   const starting = state === 'starting';
+  const canStop = running || Boolean(status?.hasContainers);
   const busy = pending || starting;
 
   return (
-    <section className='settings-panel desktop-backend' aria-busy={busy}>
+    <section
+      className={
+        compact ? 'settings-panel desktop-backend compact' : 'settings-panel desktop-backend'
+      }
+      aria-busy={busy}
+    >
       <div className='settings-state'>
         <div className='flex flex-column flex-gap-small'>
           <span className={running ? 'status-pill connected' : 'status-pill'}>
@@ -37,19 +48,34 @@ const LocalBackendPanel: React.FC = () => {
           </span>
           <strong>Local backend</strong>
           <span className='muted small'>
-            Run Identity, Catalog, RAG, the enrichment worker and their databases in Docker on this
-            computer.
+            {compact
+              ? 'Start the Lyra backend in Docker before signing in.'
+              : 'Run Identity, Catalog, RAG, the enrichment worker and their databases in Docker on this computer.'}
           </span>
         </div>
 
-        <button
-          type='button'
-          className={running ? 'btn btn-ghost' : 'btn btn-primary'}
-          onClick={() => void (running ? stop() : start())}
-          disabled={busy}
-        >
-          {running ? 'Stop backend' : starting ? 'Starting…' : 'Start backend'}
-        </button>
+        <div className='settings-actions'>
+          {!running && (
+            <button
+              type='button'
+              className='btn btn-primary'
+              onClick={() => void start()}
+              disabled={busy}
+            >
+              {starting ? 'Starting…' : 'Start backend'}
+            </button>
+          )}
+          {canStop && !starting && (
+            <button
+              type='button'
+              className='btn btn-ghost'
+              onClick={() => void stop()}
+              disabled={pending}
+            >
+              Stop backend
+            </button>
+          )}
+        </div>
       </div>
 
       <Banner message={error ?? status?.error ?? null} />
@@ -63,31 +89,35 @@ const LocalBackendPanel: React.FC = () => {
         </p>
       )}
 
-      <div className='backend-options'>
-        <label>
-          <input
-            type='checkbox'
-            checked={status?.enabled ?? false}
-            disabled={pending}
-            onChange={(event) => void setEnabled(event.target.checked)}
-          />
-          Start when Lyra opens
-        </label>
-        <label>
-          <input
-            type='checkbox'
-            checked={status?.keepRunning ?? false}
-            disabled={pending}
-            onChange={(event) => void setKeepRunning(event.target.checked)}
-          />
-          Keep running after Lyra quits
-        </label>
-      </div>
+      {!compact && (
+        <div className='backend-options'>
+          <label>
+            <input
+              type='checkbox'
+              checked={status?.enabled ?? false}
+              disabled={pending}
+              onChange={(event) => void setEnabled(event.target.checked)}
+            />
+            Start when Lyra opens
+          </label>
+          <label>
+            <input
+              type='checkbox'
+              checked={status?.keepRunning ?? false}
+              disabled={pending}
+              onChange={(event) => void setKeepRunning(event.target.checked)}
+            />
+            Keep running after Lyra quits
+          </label>
+        </div>
+      )}
 
-      <p className='muted small'>
-        Docker Desktop must be running. Images are pulled on first start and match this app's
-        version. Your existing library is kept in Docker volumes.
-      </p>
+      {!compact && (
+        <p className='muted small'>
+          Docker Desktop must be running. A source checkout builds the images on first start; a
+          packaged app pulls images matching its version. Your library stays in Docker volumes.
+        </p>
+      )}
     </section>
   );
 };

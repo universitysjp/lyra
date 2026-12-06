@@ -53,11 +53,20 @@ const AuthProvider: React.FC<IProps> = ({ children }) => {
         client.saveSession(merged);
         setSession(merged);
         setStatus('authenticated');
-      } catch {
-        if (!cancelled) {
+      } catch (caught) {
+        if (cancelled) {
+          return;
+        }
+
+        // A local backend can still be starting when the renderer boots. Keep the
+        // stored session for transient failures and only sign out on a real 401.
+        if (caught instanceof ApiError && caught.status === 401) {
           client.clearSession();
           setSession(null);
           setStatus('anonymous');
+        } else {
+          setSession(stored);
+          setStatus('authenticated');
         }
       }
     };
