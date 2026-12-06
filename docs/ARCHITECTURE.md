@@ -129,6 +129,9 @@ No service-specific logic lives here — only contracts.
 - Lyrics are fetched through the catalog by `localTrackId`; streamed tracks fall back to the on-device YTM client when the catalog has no lyrics or the request fails, so unimported previews still show lyrics. YTM lyrics with missing cue times are stored as plain text, and legacy `[NaN:00NaN]` rows render as plain lines.
 - No YouTube stream is proxied through Lyra and no YouTube cookies or PO tokens are stored by the backend.
 - The backend still owns import, enrichment, YTM lyrics storage and RAG.
+- The desktop app can run the real backend locally through Docker. Electron manages a compose stack (`clients/lyra-desktop/backend/docker-compose.yml`) containing PostgreSQL (`pgvector`/`pg_trgm`), RabbitMQ, Redis, Gateway, Identity, Catalog, Enrichment Worker, and Playlist RAG. It generates per-install credentials and an Identity signing key, publishes only the Gateway on `127.0.0.1:47822`, and gates the UI on `/health/ready`. The local stack runs in the Development environment so migrations and HTTP gRPC loopback work; it is not a production deployment profile.
+- The local stack is opt-in. The app still supports an external gateway, and the renderer reaches either one through relative `/api` URLs proxied by Electron.
+- CI builds every backend image from `clients/lyra-desktop/backend/Dockerfile` with a `PROJECT` argument. A `v<semver>` tag publishes multi-arch images to GHCR and builds macOS (arm64/x64), Windows (x64), and Linux (x64) desktop packages with the same version (ADR-0008).
 - `ytmusic-api` is GPL-3.0; distributing the desktop app with it makes the combined desktop application subject to GPL-3.0. Audio is resolved through the bundled `youtube-dl-exec` wrapper around the Unlicense `yt-dlp` binary.
 
 ## 3. Event Flow

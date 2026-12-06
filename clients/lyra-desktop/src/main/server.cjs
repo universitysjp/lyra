@@ -21,9 +21,9 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
 };
 
-const gateway = new URL(process.env.LYRA_GATEWAY_URL ?? 'http://localhost:5000');
-
 function proxyApi(request, response) {
+  // Resolve per request: the local-backend launcher can switch this at runtime.
+  const gateway = new URL(process.env.LYRA_GATEWAY_URL ?? 'http://localhost:5000');
   const client = gateway.protocol === 'https:' ? require('node:https') : http;
   const upstream = client.request(
     {
@@ -78,7 +78,7 @@ function serveStatic(request, response) {
 
   response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   response.end(
-    'The React client is not built. Run "bun run build" in clients/lyra-player first.',
+    'The renderer is not built. Run "bun run build:renderer" in clients/lyra-desktop first.',
   );
 }
 

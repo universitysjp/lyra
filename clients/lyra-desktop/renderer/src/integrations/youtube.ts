@@ -1,3 +1,5 @@
+import type { LyraDesktopBackend } from './backend';
+
 export interface YoutubeSong {
   videoId: string;
   title: string;
@@ -20,7 +22,7 @@ export interface YoutubePlaylist {
   thumbnailUrl: string | null;
 }
 
-interface LyraDesktopYoutube {
+export interface LyraDesktopYoutube {
   search(query: string): Promise<YoutubeSong[]>;
   searchPlaylists(query: string): Promise<YoutubePlaylist[]>;
   playlistVideos(playlistId: string): Promise<YoutubeSong[]>;
@@ -33,7 +35,8 @@ interface LyraDesktopYoutube {
 declare global {
   interface Window {
     lyraDesktop?: {
-      youtube: LyraDesktopYoutube;
+      youtube?: LyraDesktopYoutube;
+      backend?: LyraDesktopBackend;
     };
   }
 }

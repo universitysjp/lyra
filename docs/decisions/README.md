@@ -36,3 +36,4 @@ Bug fixes, refactors inside one service, and documentation-only changes do not n
 | [0005](ADR-0005-youtube-music-metadata-resolver.md) | Use YouTube Music only as an optional metadata resolver | Accepted | 2026-11-29 |
 | [0006](ADR-0006-youtube-music-playback-in-desktop-client.md) | YouTube Music playback lives in the desktop client | Accepted | 2026-11-30 |
 | [0007](ADR-0007-enrichment-sse-in-process.md) | Enrichment completion notifications use an in-process SSE hub | Proposed | 2026-11-30 |
+| [0008](ADR-0008-desktop-local-backend-via-docker.md) | The desktop app runs the real backend through Docker | Accepted | 2026-12-06 |

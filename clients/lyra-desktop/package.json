@@ -3,13 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "description": "Electron shell for the Lyra React client with on-device YouTube Music search and playback.",
+  "author": "Lyra contributors",
+  "license": "MIT",
+  "lyra": {
+    "registry": "ghcr.io/universitysjp"
+  },
   "main": "src/main/index.cjs",
   "scripts": {
     "dev": "concurrently -k -s first \"bun run --cwd=renderer dev\" \"wait-on http://localhost:3000 && cross-env LYRA_DEV_URL=http://localhost:3000 electron .\"",
     "start": "electron .",
     "build:renderer": "bun run --cwd=renderer build",
     "build": "bun run build:renderer && electron-builder",
-    "check": "node --check src/main/index.cjs && node --check src/main/server.cjs && node --check src/main/youtube.cjs && node --check src/preload.cjs && bun run --cwd=renderer check"
+    "check": "node --check src/main/index.cjs && node --check src/main/server.cjs && node --check src/main/youtube.cjs && node --check src/main/backend.cjs && node --check src/main/backend-env.cjs && node --check scripts/backend.cjs && node --check src/preload.cjs && bun run --cwd=renderer check",
+    "backend:up": "node scripts/backend.cjs up",
+    "backend:down": "node scripts/backend.cjs down",
+    "backend:logs": "node scripts/backend.cjs logs",
+    "backend:status": "node scripts/backend.cjs status"
   },
   "build": {
     "appId": "app.lyra.desktop",
@@ -25,12 +34,44 @@
       {
         "from": "renderer/dist",
         "to": "app"
+      },
+      {
+        "from": "backend",
+        "to": "backend",
+        "filter": [
+          "docker-compose.yml",
+          "docker-compose.build.yml"
+        ]
+      },
+      {
+        "from": "../../infra/postgres/init-databases.sh",
+        "to": "backend/postgres/init-databases.sh"
       }
     ],
     "asarUnpack": [
       "node_modules/youtube-dl-exec/bin/**",
       "src/main/yt_dlp_worker.py"
-    ]
+    ],
+    "artifactName": "Lyra-${version}-${os}-${arch}.${ext}",
+    "mac": {
+      "category": "public.app-category.music",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "linux": {
+      "category": "AudioVideo",
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    }
   },
   "devDependencies": {
     "electron": "^45.5.0",
