@@ -58,19 +58,20 @@ exactly as they do in the web client.
 
 ## Local backend
 
-Settings → **Local backend** starts the real Lyra stack in Docker on this computer. The main
-process detects Docker, writes per-install secrets and an RSA signing key into the app's user data
-directory, runs `docker compose`, and waits for the Gateway `/health/ready` endpoint. The
-renderer keeps using relative `/api` URLs; the main process proxies them to the local Gateway.
+Settings → **Local backend** (also shown on the login screen) starts the real Lyra stack in Docker on this computer. The main
+process detects Docker, writes per-install secrets and an RSA signing key into `~/.lyra/backend`
+(shared with the development CLI; override with `LYRA_BACKEND_DATA_DIR`), runs `docker compose`,
+and waits for the Gateway `/health/ready` endpoint. The renderer keeps using relative `/api` URLs;
+the main process proxies them to the local Gateway.
 
 Only the Gateway is published, on `127.0.0.1:47822` by default. PostgreSQL, RabbitMQ, Redis, and
 the services stay on the compose network. The stack uses Docker named volumes, so a restart keeps
 the library and accounts. **Stop backend** shuts the containers down without deleting volumes; the
 **Keep running after Lyra quits** option leaves them up.
 
-Docker Desktop (or another Linux-container runtime) is required. The first start pulls several
-hundred MB of images and the full stack needs roughly 1–2 GB of RAM. The packaged app runs images
-tagged with its own version; development builds locally as `:dev`.
+Docker Desktop (or another Linux-container runtime) is required. The full stack needs roughly
+1–2 GB of RAM. A source checkout builds images tagged `:dev` on first start; the packaged app
+pulls images tagged with its own version, which can be several hundred MB on the first run.
 
 ```bash
 cd clients/lyra-desktop
@@ -80,6 +81,9 @@ bun run backend:status # docker compose ps
 bun run backend:logs   # follow logs
 bun run backend:down   # stop, keep volumes
 ```
+
+When running `bun run dev` against this stack, set `VITE_BACKEND_URL=http://127.0.0.1:47822` in
+`renderer/.env`; the Vite proxy defaults to `http://localhost:5000` for an external gateway.
 
 Set `LYRA_RAG_API_KEY` to a real deployment-wide embedding key to use AI playlist generation.
 Without it, the RAG service starts but embedding calls fail; import, library, lyrics, and

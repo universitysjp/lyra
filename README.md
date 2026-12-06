@@ -262,9 +262,9 @@ Install `yt-dlp` for audio-only YouTube Music playback (or set `LYRA_YTDLP_PATH`
 
 #### Run the backend locally
 
-The desktop app can start the real Lyra stack on this computer instead of using an external gateway. Open **Settings → Local backend → Start backend**; the Electron main process checks Docker, starts the compose stack, and waits for `/health/ready` before reporting **Running**. This needs Docker Desktop (or another Linux-container runtime) and pulls versioned images from GHCR on first use.
+The desktop app can start the real Lyra stack on this computer instead of using an external gateway. Open **Settings → Local backend → Start backend** (also available on the login screen before signing in); the Electron main process checks Docker, starts the compose stack, and waits for `/health/ready` before reporting **Running**. This needs Docker Desktop (or another Linux-container runtime). A source checkout builds `:dev` images on first start; the packaged app pulls versioned images from GHCR.
 
-The stack is the same one described in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): PostgreSQL with `pgvector`/`pg_trgm`, RabbitMQ, Redis, Identity, Catalog, Enrichment Worker, Playlist RAG, and the Gateway. Only the Gateway is published, on `127.0.0.1:47822` by default. Data lives in Docker named volumes, and the per-install secrets plus Identity signing key live in the app's user data directory.
+The stack is the same one described in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): PostgreSQL with `pgvector`/`pg_trgm`, RabbitMQ, Redis, Identity, Catalog, Enrichment Worker, Playlist RAG, and the Gateway. Only the Gateway is published, on `127.0.0.1:47822` by default. Data lives in Docker named volumes. Per-install secrets and the Identity signing key live in `~/.lyra/backend` (override with `LYRA_BACKEND_DATA_DIR`) and are shared by the app and `backend:up`.
 
 ```bash
 cd clients/lyra-desktop
@@ -277,7 +277,7 @@ bun run backend:down   # stop the stack, keep volumes
 
 The first release must make its GHCR packages public once (package settings → **Change visibility**), otherwise the desktop app cannot pull them anonymously.
 
-`backend:up` tags the local images `:dev`. The packaged app runs images whose tag equals its own version. Set `LYRA_RAG_API_KEY` to a real embedding key if you want AI playlist generation; otherwise the RAG service starts but embedding calls fail, while import, library, lyrics, and enrichment still work. See [ADR-0008](docs/decisions/ADR-0008-desktop-local-backend-via-docker.md).
+`backend:up` builds the same `:dev` images, uses the same compose project and credentials, and reuses the same volumes as the desktop app. The packaged app runs images whose tag equals its own version. Set `LYRA_RAG_API_KEY` to a real embedding key if you want AI playlist generation; otherwise the RAG service starts but embedding calls fail, while import, library, lyrics, and enrichment still work. See [ADR-0008](docs/decisions/ADR-0008-desktop-local-backend-via-docker.md).
 
 `ytmusic-api` is GPL-3.0; distributing the desktop app with it makes the combined desktop app subject to GPL-3.0. See [`clients/lyra-desktop/THIRD-PARTY-NOTICES.md`](clients/lyra-desktop/THIRD-PARTY-NOTICES.md).
 

@@ -70,8 +70,7 @@ app.on('before-quit', (event) => {
   appServer?.server.close();
 
   const current = getStatus();
-  const shouldStop =
-    !quitting && current.state === 'running' && !current.keepRunning;
+  const shouldStop = !quitting && current.hasContainers && !current.keepRunning;
 
   if (!shouldStop) {
     return;

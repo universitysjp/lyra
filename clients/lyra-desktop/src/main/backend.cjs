@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 
-const { DEFAULT_GATEWAY_PORT, ensureBackendEnv } = require('./backend-env.cjs');
+const { DEFAULT_DATA_DIR, DEFAULT_GATEWAY_PORT, ensureBackendEnv } = require('./backend-env.cjs');
 
 const REMOTE_GATEWAY = process.env.LYRA_GATEWAY_URL ?? 'http://localhost:5000';
 const PROJECT_NAME = 'lyra-desktop';
@@ -14,6 +14,7 @@ let status = {
   state: 'stopped',
   enabled: false,
   keepRunning: false,
+  hasContainers: false,
   port: DEFAULT_GATEWAY_PORT,
   gatewayUrl: null,
   message: null,
@@ -23,7 +24,9 @@ let operation = null;
 let composeCommandPromise = null;
 
 function dataDir() {
-  return path.join(app.getPath('userData'), 'backend');
+  return process.env.LYRA_BACKEND_DATA_DIR
+    ? path.resolve(process.env.LYRA_BACKEND_DATA_DIR)
+    : DEFAULT_DATA_DIR;
 }
 
 function configPath() {
@@ -103,6 +106,10 @@ function run(command, args, { timeoutMs, onOutput } = {}) {
     let stderr = '';
     let timer;
 
+    // Decode streams, not chunks: a UTF-8 character can span two chunks.
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+
     const forward = (chunk) => {
       const text = String(chunk);
       stdout = (stdout + text).slice(-16_384);
@@ -153,7 +160,11 @@ function run(command, args, { timeoutMs, onOutput } = {}) {
 }
 
 async function composeCommand() {
-  composeCommandPromise ??= (async () => {
+  if (composeCommandPromise) {
+    return composeCommandPromise;
+  }
+
+  const detection = (async () => {
     try {
       await run('docker', ['compose', 'version'], { timeoutMs: 10_000 });
       return { command: 'docker', prefix: ['compose'] };
@@ -167,7 +178,15 @@ async function composeCommand() {
     }
   })();
 
-  return composeCommandPromise;
+  composeCommandPromise = detection;
+
+  try {
+    return await detection;
+  } catch (error) {
+    // Let a later Start retry after the user installs Compose.
+    composeCommandPromise = null;
+    throw error;
+  }
 }
 
 async function assertDockerRunning() {
@@ -267,6 +286,7 @@ function activate(port) {
 
   return setStatus({
     state: 'running',
+    hasContainers: true,
     port,
     gatewayUrl,
     message: null,
@@ -276,6 +296,31 @@ function activate(port) {
 
 function shouldPull() {
   return app.isPackaged && process.env.LYRA_BACKEND_PULL !== '0';
+}
+
+/** True when the running gateway container uses the image this app expects. */
+async function gatewayImageMatches(envFile) {
+  try {
+    const { stdout } = await compose(['ps', '--format', 'json', 'gateway'], { envFile });
+    const rows = stdout
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .flatMap((line) => {
+        try {
+          const parsed = JSON.parse(line);
+
+          return Array.isArray(parsed) ? parsed : [parsed];
+        } catch {
+          return [];
+        }
+      });
+    const expected = `${registry()}/lyra-gateway:${imageTag()}`;
+
+    return rows.some((row) => row.Image === expected);
+  } catch {
+    return false;
+  }
 }
 
 async function start() {
@@ -295,15 +340,22 @@ async function start() {
     try {
       await assertDockerRunning();
 
-      // A stack can survive an Electron restart; reuse it instead of letting compose
-      // pick a new port and leave the old containers mapped to the previous one.
-      if (await probeGateway(config.port)) {
+      const initialEnvironment = await ensureEnvironment({ port: config.port });
+
+      // A stack can survive an Electron restart. Reuse it only when its gateway
+      // still runs the image this desktop version expects.
+      if (
+        (await probeGateway(config.port)) &&
+        (await gatewayImageMatches(initialEnvironment.envFile))
+      ) {
         return activate(config.port);
       }
 
       const port = await findFreePort(config.port);
-      config.port = port;
-      writeConfig(config);
+      // Re-read before writing: Settings can change preferences while Docker starts.
+      const stored = readConfig();
+      stored.port = port;
+      writeConfig(stored);
 
       const environment = await ensureEnvironment({ port });
       const output = (chunk) => {
@@ -320,8 +372,19 @@ async function start() {
       }
 
       setStatus({ state: 'starting', message: 'Starting backend containers…' });
-      await compose(['up', '-d', '--remove-orphans'], {
+      // Source checkouts build their :dev images here; packaged apps use the
+      // versioned images pulled above.
+      const upArgs = ['up', '-d', '--remove-orphans'];
+      const includeBuildOverride = !app.isPackaged;
+
+      if (includeBuildOverride) {
+        upArgs.push('--build');
+      }
+
+      setStatus({ hasContainers: true });
+      await compose(upArgs, {
         envFile: environment.envFile,
+        includeBuildOverride,
         onOutput: output,
       });
 
@@ -340,7 +403,6 @@ async function start() {
 
   return operation;
 }
-
 async function stop() {
   const config = readConfig();
 
@@ -359,6 +421,7 @@ async function stop() {
 
       return setStatus({
         state: 'stopped',
+        hasContainers: false,
         gatewayUrl: null,
         message: null,
         error: null,

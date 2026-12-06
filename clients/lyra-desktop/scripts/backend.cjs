@@ -2,13 +2,20 @@
 /* Developer CLI for the same compose stack the Electron app manages. */
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 
-const { DEFAULT_GATEWAY_PORT, ensureBackendEnv } = require('../src/main/backend-env.cjs');
+const {
+  DEFAULT_DATA_DIR,
+  DEFAULT_GATEWAY_PORT,
+  ensureBackendEnv,
+} = require('../src/main/backend-env.cjs');
 
 const appRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(appRoot, '..', '..');
-const dataDir = path.join(appRoot, '.backend');
+const dataDir = process.env.LYRA_BACKEND_DATA_DIR
+  ? path.resolve(process.env.LYRA_BACKEND_DATA_DIR)
+  : DEFAULT_DATA_DIR;
 const composeFile = path.join(appRoot, 'backend', 'docker-compose.yml');
 const buildFile = path.join(appRoot, 'backend', 'docker-compose.build.yml');
 const postgresInitPath = path.join(repoRoot, 'infra', 'postgres', 'init-databases.sh');
@@ -38,9 +45,39 @@ const composeArgs = [
   composeFile,
   '-f',
   buildFile,
+  // Same project and credential store as the desktop app.
   '-p',
   'lyra-desktop',
 ];
+
+function gatewayReady(port) {
+  return new Promise((resolve) => {
+    const request = http.get(`http://127.0.0.1:${port}/health/ready`, (response) => {
+      response.resume();
+      resolve(response.statusCode === 200);
+    });
+
+    request.setTimeout(2_000, () => {
+      request.destroy();
+      resolve(false);
+    });
+    request.on('error', () => resolve(false));
+  });
+}
+
+async function waitForGateway(port, timeoutMs = 120_000) {
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    if (await gatewayReady(port)) {
+      return true;
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+  }
+
+  return false;
+}
 
 function run(args, { interactive = false } = {}) {
   return new Promise((resolve, reject) => {
@@ -67,7 +104,14 @@ async function main() {
     case 'up':
       await run(['build']);
       await run(['up', '-d', '--remove-orphans']);
-      console.log('\nLocal backend ready at http://127.0.0.1:' + port);
+
+      if (await waitForGateway(port)) {
+        console.log('\nLocal backend ready at http://127.0.0.1:' + port);
+      } else {
+        console.error('\nContainers started, but the gateway is not ready yet.');
+        process.exitCode = 1;
+      }
+
       console.log('Compose environment:', environment.envFile);
       break;
     case 'down':
@@ -77,7 +121,7 @@ async function main() {
       await run(['build']);
       break;
     case 'logs':
-      await run(['logs', '--no-color', '--tail', '200'], { interactive: true });
+      await run(['logs', '--follow', '--no-color', '--tail', '200'], { interactive: true });
       break;
     case 'status':
       await run(['ps']);

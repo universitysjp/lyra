@@ -1,9 +1,13 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const DEFAULT_REGISTRY = 'ghcr.io/universitysjp';
 const DEFAULT_GATEWAY_PORT = 47822;
+// One store for the app and the development CLI, so both use the same
+// credentials against the same Docker volumes.
+const DEFAULT_DATA_DIR = path.join(os.homedir(), '.lyra', 'backend');
 const PLACEHOLDER_RAG_KEY = 'local-embeddings-not-configured';
 
 /** Creates a directory that only the current user can read. */
@@ -15,31 +19,38 @@ function ensurePrivateDir(directory) {
 function loadSecrets(dataDir) {
   const file = path.join(dataDir, 'secrets.json');
 
-  if (fs.existsSync(file)) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (!fs.existsSync(file)) {
+    const secrets = {
+      postgresPassword: crypto.randomBytes(24).toString('base64url'),
+      rabbitPassword: crypto.randomBytes(24).toString('base64url'),
+      internalApiKey: crypto.randomBytes(48).toString('base64url'),
+    };
 
-      if (
-        typeof parsed.postgresPassword === 'string' &&
-        typeof parsed.rabbitPassword === 'string' &&
-        typeof parsed.internalApiKey === 'string'
-      ) {
-        return { secrets: parsed, generated: false };
-      }
-    } catch {
-      // Fall through and replace a corrupt secrets file.
-    }
+    fs.writeFileSync(file, `${JSON.stringify(secrets, null, 2)}\n`, { mode: 0o600 });
+
+    return { secrets, generated: true };
   }
 
-  const secrets = {
-    postgresPassword: crypto.randomBytes(24).toString('base64url'),
-    rabbitPassword: crypto.randomBytes(24).toString('base64url'),
-    internalApiKey: crypto.randomBytes(48).toString('base64url'),
-  };
+  let parsed;
 
-  fs.writeFileSync(file, `${JSON.stringify(secrets, null, 2)}\n`, { mode: 0o600 });
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    parsed = null;
+  }
 
-  return { secrets, generated: true };
+  if (
+    !parsed ||
+    typeof parsed.postgresPassword !== 'string' ||
+    typeof parsed.rabbitPassword !== 'string' ||
+    typeof parsed.internalApiKey !== 'string'
+  ) {
+    throw new Error(
+      `The local backend secrets file is damaged: ${file}. Restore it, or move it aside and remove the local Docker volumes before starting fresh.`,
+    );
+  }
+
+  return { secrets: parsed, generated: false };
 }
 
 /** A stable RSA key so access tokens survive an Identity container restart. */
@@ -59,7 +70,14 @@ function ensureSigningKey(keyPath) {
   return true;
 }
 
-const envLine = (key, value) => `${key}=${String(value).replace(/\r?\n/g, '')}`;
+// Compose env-file values are interpolated and treat an unquoted " #" as a comment.
+// Double quotes keep spaces/hashes literal; $ prevents $-interpolation.
+const envLine = (key, value) =>
+  `${key}="${String(value)
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\$/g, '$$$$')
+    .replace(/\r?\n/g, '\\n')}"`;
 
 /**
  * Writes the compose interpolation file used by both Electron and the dev CLI.
@@ -113,6 +131,7 @@ function ensureBackendEnv({
 }
 
 module.exports = {
+  DEFAULT_DATA_DIR,
   DEFAULT_GATEWAY_PORT,
   DEFAULT_REGISTRY,
   PLACEHOLDER_RAG_KEY,
