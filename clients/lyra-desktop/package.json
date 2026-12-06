@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "description": "Electron shell for the Lyra React client with on-device YouTube Music search and playback.",
-  "author": "Lyra contributors",
+  "author": {
+    "name": "Lyra contributors",
+    "email": "maintainers@lyra.app"
+  },
   "license": "MIT",
   "lyra": {
     "registry": "ghcr.io/universitysjp"
@@ -71,6 +74,9 @@
         "AppImage",
         "deb"
       ]
+    },
+    "deb": {
+      "maintainer": "Lyra contributors <maintainers@lyra.app>"
     }
   },
   "devDependencies": {
@@ -87,5 +93,6 @@
   "trustedDependencies": [
     "electron",
     "youtube-dl-exec"
-  ]
+  ],
+  "homepage": "https://github.com/universitysjp/lyra"
 }

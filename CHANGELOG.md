@@ -96,6 +96,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `2026-12-06` — Added the desktop package author email, homepage, and Debian maintainer metadata so the Linux `.deb` target is buildable in the release workflow. Why: electron-builder derives the Debian maintainer from the package author. Docs: `CHANGELOG.md`. Confirmed: owner.
+
 - `2026-11-29` — LRCLIB now finds records for noisy video-style titles. `LrclibMetadataNormalizer.SearchTitleVariants` adds the first segment before a separator and versions with bracketed asides removed, and `LrclibLyricsClient` searches every variant while scoring against the best one. The title-only search is no longer dropped when the primary artist is empty. Fixes e.g. `Ran Kurahan Mala (රන් කුරහන් මල) - Bathiya & Santhush - Official Music Video | Sinhala Song` with artist `M Entertainments`, which has LRCLIB records 5494215/35342236 but previously searched no usable title. Docs: `docs/ARCHITECTURE.md`, `CHANGELOG.md`. Confirmed: owner.
 
 ### Planned
